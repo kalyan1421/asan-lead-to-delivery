@@ -4,7 +4,13 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { apiClient } from '@/lib/api-client';
+import { Modal } from '@/components/modal';
 import {
+  DM_PACKAGES,
+  DM_PACKAGE_BY_KEY,
+  DM_SERVICES,
+  gstBreakdown,
+  inr,
   LEAD_STATUSES,
   STATUS_COLOR,
   TEMP_COLOR,
@@ -33,6 +39,7 @@ export default function LeadDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [convertOpen, setConvertOpen] = useState(false);
+  const [lostOpen, setLostOpen] = useState(false);
   const [team, setTeam] = useState<TeamMember[] | null>(null);
   const [assignError, setAssignError] = useState<string | null>(null);
 
@@ -58,13 +65,19 @@ export default function LeadDetailPage() {
       .catch(() => setTeam(null));
   }, []);
 
-  async function changeStatus(status: LeadStatus) {
+  async function changeStatus(status: LeadStatus, lostReason?: string) {
     if (!lead) return;
     await apiClient(`/leads/${lead.id}/status`, {
       method: 'PATCH',
-      body: JSON.stringify({ status }),
+      body: JSON.stringify(lostReason ? { status, lostReason } : { status }),
     });
     void load();
+  }
+
+  // Moving to LOST opens a reason prompt; every other status changes directly.
+  function onStatusSelect(next: LeadStatus) {
+    if (next === 'LOST') setLostOpen(true);
+    else void changeStatus(next);
   }
 
   async function reassign(ownerId: string) {
@@ -148,7 +161,7 @@ export default function LeadDetailPage() {
             <span className="mb-1 block font-medium text-ink-soft">Move to</span>
             <select
               value={lead.status}
-              onChange={(e) => changeStatus(e.target.value as LeadStatus)}
+              onChange={(e) => onStatusSelect(e.target.value as LeadStatus)}
               className="input"
             >
               {LEAD_STATUSES.map((s) => (
@@ -170,6 +183,16 @@ export default function LeadDetailPage() {
         />
       )}
 
+      {lostOpen && (
+        <LostReasonModal
+          onClose={() => setLostOpen(false)}
+          onConfirm={async (reason) => {
+            await changeStatus('LOST', reason);
+            setLostOpen(false);
+          }}
+        />
+      )}
+
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="rounded-xl border border-line bg-surface p-5 lg:col-span-1">
           <h2 className="mb-3 text-sm font-semibold text-ink">Details</h2>
@@ -181,6 +204,14 @@ export default function LeadDetailPage() {
             <Row label="Next action" value={fmt(lead.nextActionDate)} />
             <Row label="Created" value={fmt(lead.createdAt)} />
           </dl>
+          {lead.status === 'LOST' && lead.lostReason && (
+            <div className="mt-4">
+              <p className="mb-1 text-xs font-medium uppercase tracking-wide text-ink-faint">
+                Lost reason
+              </p>
+              <p className="text-sm text-brick">{lead.lostReason}</p>
+            </div>
+          )}
           {lead.requirementNote && (
             <div className="mt-4">
               <p className="mb-1 text-xs font-medium uppercase tracking-wide text-ink-faint">
@@ -218,15 +249,39 @@ function ConvertModal({
     address: '',
   });
   const [withDeal, setWithDeal] = useState(true);
-  const [deal, setDeal] = useState({
-    type: lead.track,
-    title: `${lead.name} — engagement`,
-    sowAmount: '',
-  });
+  const [dealType, setDealType] = useState<Lead['track']>(lead.track);
+  const [packageKey, setPackageKey] = useState<string>(
+    lead.track === 'TECH' ? 'CUSTOM' : '',
+  );
+  const [title, setTitle] = useState(`${lead.name} — engagement`);
+  const [amount, setAmount] = useState(''); // monthly, pre-GST base
+  const [services, setServices] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = (f: keyof typeof form) => (e: { target: { value: string } }) =>
     setForm((s) => ({ ...s, [f]: e.target.value }));
+
+  // Picking a package fills the monthly amount and pre-checks its services;
+  // both stay editable afterwards (fixed price + override).
+  function selectPackage(key: string) {
+    setPackageKey(key);
+    if (key === 'CUSTOM') return;
+    const pkg = DM_PACKAGE_BY_KEY[key];
+    if (pkg) {
+      setAmount(String(pkg.monthlyAmount));
+      setServices(Object.fromEntries(pkg.services.map((s) => [s, true])));
+    }
+  }
+
+  function changeType(t: Lead['track']) {
+    setDealType(t);
+    setServices({});
+    setAmount('');
+    // Tech has no predefined tiers yet — go straight to a custom amount.
+    setPackageKey(t === 'TECH' ? 'CUSTOM' : '');
+  }
+
+  const pricing = gstBreakdown(Number(amount));
 
   async function save() {
     setSaving(true);
@@ -237,10 +292,15 @@ function ConvertModal({
         if (form[k].trim()) payload[k] = form[k].trim();
       }
       if (withDeal) {
+        const selected = Object.fromEntries(
+          Object.entries(services).filter(([, v]) => v),
+        );
         payload.deal = {
-          type: deal.type,
-          title: deal.title,
-          ...(deal.sowAmount ? { sowAmount: Number(deal.sowAmount) } : {}),
+          type: dealType,
+          title,
+          ...(Number(amount) > 0 ? { sowAmount: Number(amount) } : {}),
+          ...(packageKey ? { package: packageKey } : {}),
+          ...(Object.keys(selected).length ? { services: selected } : {}),
         };
       }
       const client = await apiClient<{ id: string }>(`/clients/convert/${lead.id}`, {
@@ -255,8 +315,7 @@ function ConvertModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 px-4">
-      <div className="w-full max-w-lg rounded-xl bg-surface p-6 shadow-xl">
+    <Modal onClose={onClose} className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-surface p-6 shadow-xl">
         <h2 className="mb-4 font-display text-lg font-semibold text-ink">Convert to client</h2>
         <div className="grid grid-cols-2 gap-3">
           <label className="col-span-2 text-sm">
@@ -295,37 +354,126 @@ function ConvertModal({
         </label>
 
         {withDeal && (
-          <div className="mt-3 grid grid-cols-2 gap-3 rounded-lg bg-surface-sunken p-3">
-            <label className="text-sm">
+          <div className="mt-3 space-y-3 rounded-lg bg-surface-sunken p-3">
+            <label className="block text-sm">
               <span className="mb-1 block font-medium text-ink">Deal type</span>
               <select
                 className="input"
-                value={deal.type}
-                onChange={(e) =>
-                  setDeal((d) => ({ ...d, type: e.target.value as Lead['track'] }))
-                }
+                value={dealType}
+                onChange={(e) => changeType(e.target.value as Lead['track'])}
               >
                 <option value="TECH">Tech</option>
                 <option value="DIGITAL_MARKETING">Digital Marketing</option>
               </select>
             </label>
-            <label className="text-sm">
-              <span className="mb-1 block font-medium text-ink">SOW amount (₹)</span>
+
+            {dealType === 'DIGITAL_MARKETING' ? (
+              <div>
+                <span className="mb-1 block text-sm font-medium text-ink">Package</span>
+                <div className="grid grid-cols-2 gap-2">
+                  {DM_PACKAGES.map((p) => {
+                    const active = packageKey === p.key;
+                    return (
+                      <button
+                        key={p.key}
+                        type="button"
+                        onClick={() => selectPackage(p.key)}
+                        className={`rounded-lg border px-3 py-2 text-left transition-colors ${
+                          active
+                            ? 'border-moss bg-moss-bg'
+                            : 'border-line bg-surface hover:border-moss/40'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm font-semibold text-ink">{p.label}</span>
+                          {p.popular && (
+                            <span className="rounded bg-gold-bg px-1 text-[10px] font-medium text-gold">
+                              POPULAR
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs text-ink-soft">{inr(p.monthlyAmount)}/mo + GST</div>
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    onClick={() => selectPackage('CUSTOM')}
+                    className={`rounded-lg border px-3 py-2 text-left transition-colors ${
+                      packageKey === 'CUSTOM'
+                        ? 'border-moss bg-moss-bg'
+                        : 'border-line bg-surface hover:border-moss/40'
+                    }`}
+                  >
+                    <span className="text-sm font-semibold text-ink">Custom</span>
+                    <div className="text-xs text-ink-soft">Set your own amount</div>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <p className="rounded-lg bg-surface px-3 py-2 text-xs text-ink-soft">
+                Predefined tech packages aren&apos;t set up yet — enter a custom monthly amount below.
+              </p>
+            )}
+
+            <label className="block text-sm">
+              <span className="mb-1 block font-medium text-ink">Deal title</span>
+              <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} />
+            </label>
+
+            {dealType === 'DIGITAL_MARKETING' && (
+              <div>
+                <span className="mb-1 block text-sm font-medium text-ink">Services</span>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {DM_SERVICES.map((s) => (
+                    <label key={s.key} className="flex items-center gap-2 text-xs text-ink-soft">
+                      <input
+                        type="checkbox"
+                        checked={!!services[s.key]}
+                        onChange={() =>
+                          setServices((prev) => ({ ...prev, [s.key]: !prev[s.key] }))
+                        }
+                      />
+                      {s.label}
+                    </label>
+                  ))}
+                </div>
+                {packageKey &&
+                  packageKey !== 'CUSTOM' &&
+                  DM_PACKAGE_BY_KEY[packageKey]?.unmodeled && (
+                    <p className="mt-1.5 text-[11px] text-ink-faint">
+                      Also included (not tracked as services):{' '}
+                      {DM_PACKAGE_BY_KEY[packageKey].unmodeled!.join(', ')}
+                    </p>
+                  )}
+              </div>
+            )}
+
+            <label className="block text-sm">
+              <span className="mb-1 block font-medium text-ink">Monthly amount (₹, pre-GST)</span>
               <input
                 className="input"
                 inputMode="numeric"
-                value={deal.sowAmount}
-                onChange={(e) => setDeal((d) => ({ ...d, sowAmount: e.target.value }))}
+                value={amount}
+                onChange={(e) => setAmount(e.target.value.replace(/[^0-9]/g, ''))}
+                placeholder="e.g. 40000"
               />
             </label>
-            <label className="col-span-2 text-sm">
-              <span className="mb-1 block font-medium text-ink">Deal title</span>
-              <input
-                className="input"
-                value={deal.title}
-                onChange={(e) => setDeal((d) => ({ ...d, title: e.target.value }))}
-              />
-            </label>
+
+            <div className="rounded-lg border border-line bg-surface px-3 py-2 text-sm">
+              <div className="flex justify-between text-ink-soft">
+                <span>Monthly (base)</span>
+                <span>{inr(pricing.base)}</span>
+              </div>
+              <div className="flex justify-between text-ink-soft">
+                <span>GST (18%)</span>
+                <span>{inr(pricing.gst)}</span>
+              </div>
+              <div className="mt-1 flex justify-between border-t border-line pt-1 font-semibold text-ink">
+                <span>Total / month</span>
+                <span>{inr(pricing.total)}</span>
+              </div>
+            </div>
           </div>
         )}
 
@@ -342,8 +490,59 @@ function ConvertModal({
             {saving ? 'Converting…' : 'Convert'}
           </button>
         </div>
-      </div>
-    </div>
+    </Modal>
+  );
+}
+
+function LostReasonModal({
+  onClose,
+  onConfirm,
+}: {
+  onClose: () => void;
+  onConfirm: (reason: string) => Promise<void>;
+}) {
+  const [reason, setReason] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  async function confirm() {
+    setSaving(true);
+    try {
+      await onConfirm(reason.trim());
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Modal onClose={onClose} className="w-full max-w-md rounded-xl bg-surface p-6 shadow-xl">
+        <h2 className="mb-1 font-display text-lg font-semibold text-ink">Mark lead as lost</h2>
+        <p className="mb-4 text-sm text-ink-soft">
+          Why did this lead not convert? Capturing the reason helps spot patterns later.
+        </p>
+        <textarea
+          className="input"
+          rows={3}
+          autoFocus
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          placeholder="e.g. Budget too low, chose a competitor, went silent…"
+        />
+        <div className="mt-5 flex justify-end gap-2">
+          <button
+            onClick={onClose}
+            className="rounded-lg px-3 py-2 text-sm text-ink-soft hover:bg-surface-sunken"
+          >
+            Cancel
+          </button>
+          <button
+            disabled={saving}
+            onClick={confirm}
+            className="rounded-lg bg-brick px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-brick/85 disabled:opacity-60"
+          >
+            {saving ? 'Saving…' : 'Mark lost'}
+          </button>
+        </div>
+    </Modal>
   );
 }
 

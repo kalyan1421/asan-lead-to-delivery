@@ -129,6 +129,7 @@ model Lead {
   temperature    LeadTemperature @default(WARM)
   ownerId        String?         @map("owner_id") @db.Uuid
   nextActionDate DateTime?       @map("next_action_date") @db.Date
+  lostReason     String?         @map("lost_reason")
   createdAt      DateTime        @default(now()) @map("created_at")
   updatedAt      DateTime        @updatedAt @map("updated_at")
 
@@ -171,6 +172,8 @@ model Client {
   pocPhone    String?  @map("poc_phone")
   pocEmail    String?  @map("poc_email")
   address     String?
+  // Shared assets folder (Google Drive link) — creatives, brand files, docs.
+  driveUrl    String?  @map("drive_url")
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
@@ -186,6 +189,12 @@ model Deal {
   clientId        String          @map("client_id") @db.Uuid
   type            DealType
   title           String
+  // Chosen pricing tier at sale time (STARTER | GROWTH | DOMINATOR | CUSTOM).
+  // sowAmount stores the MONTHLY, pre-GST base; 18% GST is computed for display.
+  package         String?
+  // Services sold with this deal, e.g. { "meta_ads": true, "seo": true }.
+  // Seeds the DmEngagement's service flags in delivery.
+  services        Json            @default("{}")
   sowAmount       Decimal?        @map("sow_amount") @db.Decimal(14, 2)
   quotationStatus QuotationStatus @default(DRAFT) @map("quotation_status")
   status          DealStatus      @default(OPEN)

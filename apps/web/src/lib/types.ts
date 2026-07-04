@@ -46,6 +46,7 @@ export interface Lead {
   ownerId?: string | null;
   owner?: UserRef | null;
   nextActionDate?: string | null;
+  lostReason?: string | null;
   createdAt: string;
   updatedAt: string;
   followups?: Followup[];
@@ -68,6 +69,7 @@ export interface LeadStats {
   overdue: number;
   newThisWeek: number;
   converted30d: number;
+  noNextAction: number;
   byStatus: Record<string, number>;
 }
 
@@ -118,6 +120,8 @@ export interface Deal {
   type: DealType;
   title: string;
   sowAmount?: string | number | null;
+  package?: string | null;
+  services?: Record<string, boolean> | null;
   quotationStatus: QuotationStatus;
   status: DealStatus;
   owner?: UserRef | null;
@@ -135,6 +139,7 @@ export interface Client {
   pocPhone?: string | null;
   pocEmail?: string | null;
   address?: string | null;
+  driveUrl?: string | null;
   createdAt: string;
   lead?: { id: string; name: string; track?: LeadTrack; source?: string | null } | null;
   deals?: Deal[];
@@ -235,7 +240,6 @@ export interface DmPackage {
   key: 'STARTER' | 'GROWTH' | 'DOMINATOR';
   label: string;
   monthlyAmount: number;
-  gstAmount: number;
   tagline: string;
   popular?: boolean;
   services: string[];
@@ -248,7 +252,6 @@ export const DM_PACKAGES: DmPackage[] = [
     key: 'STARTER',
     label: 'Starter',
     monthlyAmount: 20000,
-    gstAmount: 23800,
     tagline: 'New businesses, local shops & early-stage startups',
     services: ['social_handling', 'gmb', 'seo', 'google_ads'],
   },
@@ -256,7 +259,6 @@ export const DM_PACKAGES: DmPackage[] = [
     key: 'GROWTH',
     label: 'Growth',
     monthlyAmount: 40000,
-    gstAmount: 47800,
     tagline: 'Scaling brands, D2C businesses & growing sellers',
     popular: true,
     services: ['social_handling', 'seo', 'google_ads', 'meta_ads', 'creatives_shoots'],
@@ -266,7 +268,6 @@ export const DM_PACKAGES: DmPackage[] = [
     key: 'DOMINATOR',
     label: 'Dominator',
     monthlyAmount: 60000,
-    gstAmount: 70800,
     tagline: 'Market leaders, enterprises & brands seeking national dominance',
     services: [
       'social_handling',
@@ -280,6 +281,27 @@ export const DM_PACKAGES: DmPackage[] = [
     unmodeled: ['LinkedIn Ads', 'Influencer campaigns (5–10/mo)', 'Dedicated account manager'],
   },
 ];
+
+/** GST is always computed from the pre-GST base — never hardcoded, so quotes can't drift. */
+export const GST_RATE = 0.18;
+
+export function gstBreakdown(base: number): { base: number; gst: number; total: number } {
+  const safe = Number.isFinite(base) && base > 0 ? base : 0;
+  const gst = Math.round(safe * GST_RATE);
+  return { base: safe, gst, total: safe + gst };
+}
+
+export const DM_PACKAGE_BY_KEY: Record<string, DmPackage> = Object.fromEntries(
+  DM_PACKAGES.map((p) => [p.key, p]),
+);
+
+/** Canonical rupee formatter — the single source of truth for ₹ across the app. */
+export function inr(v?: number | string | null): string {
+  if (v == null || v === '') return '—';
+  const n = typeof v === 'string' ? Number(v) : v;
+  if (!Number.isFinite(n)) return '—';
+  return `₹${n.toLocaleString('en-IN')}`;
+}
 
 export const LEAD_STATUSES: LeadStatus[] = [
   'NEW',

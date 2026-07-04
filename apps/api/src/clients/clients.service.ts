@@ -3,7 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Client, LeadStatus } from '@prisma/client';
+import { Client, DealType, LeadStatus, Prisma } from '@prisma/client';
 import { AuthUser } from '../auth/auth.types';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -39,15 +39,30 @@ export class ClientsService {
       });
 
       if (dto.deal) {
-        await tx.deal.create({
+        const deal = await tx.deal.create({
           data: {
             clientId: created.id,
             type: dto.deal.type,
             title: dto.deal.title,
             sowAmount: dto.deal.sowAmount,
+            package: dto.deal.package,
+            services: dto.deal.services ?? {},
             ownerId: lead.ownerId ?? user.id,
           },
         });
+
+        // Start the delivery record so the sold services/tier flow straight into
+        // the client's Delivery & Calendar tabs (instead of an empty "Start" button).
+        if (dto.deal.type === DealType.DIGITAL_MARKETING) {
+          await tx.dmEngagement.create({
+            data: {
+              dealId: deal.id,
+              services: (dto.deal.services ?? {}) as Prisma.InputJsonValue,
+            },
+          });
+        } else {
+          await tx.techProject.create({ data: { dealId: deal.id, stack: [] } });
+        }
       }
 
       await tx.lead.update({

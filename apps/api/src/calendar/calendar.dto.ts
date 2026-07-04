@@ -81,6 +81,11 @@ export class CalendarStatusDto {
 }
 
 export class ListCalendarQuery {
+  @ApiPropertyOptional({ description: 'Filter to one client (across all their engagements)' })
+  @IsOptional()
+  @IsUUID()
+  clientId?: string;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsUUID()

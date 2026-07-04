@@ -33,6 +33,7 @@ export class CalendarService {
 
   list(q: ListCalendarQuery) {
     const where: Prisma.CalendarEntryWhereInput = {};
+    if (q.clientId) where.engagement = { deal: { clientId: q.clientId } };
     if (q.engagementId) where.engagementId = q.engagementId;
     if (q.assignedToId) where.assignedToId = q.assignedToId;
     if (q.status) where.status = q.status;

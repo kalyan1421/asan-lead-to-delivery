@@ -10,6 +10,7 @@ import {
   type CalendarStatus,
   type DmEngagement,
 } from '@/lib/types';
+import { DateRangeFilter, type DateRange } from '@/components/date-range-filter';
 
 export default function CalendarPage() {
   return (
@@ -22,25 +23,32 @@ export default function CalendarPage() {
 function CalendarBoard() {
   const params = useSearchParams();
   const engagementFilter = params.get('engagementId') ?? '';
+  const clientFilter = params.get('clientId') ?? '';
 
   const [entries, setEntries] = useState<CalendarEntry[]>([]);
   const [engagements, setEngagements] = useState<DmEngagement[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
+  const [dateRange, setDateRange] = useState<DateRange>({});
 
   const load = useCallback(async () => {
     try {
-      const qs = engagementFilter ? `?engagementId=${engagementFilter}` : '';
+      const p = new URLSearchParams();
+      if (engagementFilter) p.set('engagementId', engagementFilter);
+      if (clientFilter) p.set('clientId', clientFilter);
+      if (dateRange.from) p.set('from', dateRange.from);
+      if (dateRange.to) p.set('to', dateRange.to);
+      const qs = p.toString();
       const [e, eng] = await Promise.all([
-        apiClient<CalendarEntry[]>(`/calendar${qs}`),
-        apiClient<DmEngagement[]>('/dm-engagements'),
+        apiClient<CalendarEntry[]>(`/calendar${qs ? `?${qs}` : ''}`),
+        apiClient<DmEngagement[]>(clientFilter ? `/dm-engagements?clientId=${clientFilter}` : '/dm-engagements'),
       ]);
       setEntries(e);
       setEngagements(eng);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load calendar');
     }
-  }, [engagementFilter]);
+  }, [engagementFilter, clientFilter, dateRange]);
 
   useEffect(() => {
     void load();
@@ -69,6 +77,18 @@ function CalendarBoard() {
         >
           + New post
         </button>
+      </div>
+
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <DateRangeFilter value={dateRange} onChange={setDateRange} label="Date" />
+        {(dateRange.from || dateRange.to) && (
+          <button
+            onClick={() => setDateRange({})}
+            className="text-xs font-medium text-rust hover:underline"
+          >
+            Clear
+          </button>
+        )}
       </div>
 
       {error && <p className="mb-4 text-sm text-brick">{error}</p>}

@@ -66,6 +66,17 @@ export class LeadsService {
     } else if (q.due === 'overdue') {
       where.status = { in: ACTIVE_STATUSES };
       where.nextActionDate = { lt: todayUtc() };
+    } else if (q.due === 'none') {
+      // Safety net: active leads with no next action are invisible to the
+      // reminder engine — surface them so they can't rot silently.
+      where.status = { in: ACTIVE_STATUSES };
+      where.nextActionDate = null;
+    }
+
+    if (q.createdFrom || q.createdTo) {
+      where.createdAt = {};
+      if (q.createdFrom) where.createdAt.gte = new Date(`${q.createdFrom}T00:00:00.000Z`);
+      if (q.createdTo) where.createdAt.lte = new Date(`${q.createdTo}T23:59:59.999Z`);
     }
 
     if (q.search) {
@@ -102,6 +113,7 @@ export class LeadsService {
     overdue: number;
     newThisWeek: number;
     converted30d: number;
+    noNextAction: number;
     byStatus: Record<string, number>;
   }> {
     const scope = this.scopeWhere(user);
@@ -109,28 +121,32 @@ export class LeadsService {
     const weekAgo = new Date(today.getTime() - 7 * 86400000);
     const monthAgo = new Date(today.getTime() - 30 * 86400000);
 
-    const [dueToday, overdue, newThisWeek, converted30d, groups] = await Promise.all([
-      this.prisma.lead.count({
-        where: { ...scope, status: { in: ACTIVE_STATUSES }, nextActionDate: today },
-      }),
-      this.prisma.lead.count({
-        where: { ...scope, status: { in: ACTIVE_STATUSES }, nextActionDate: { lt: today } },
-      }),
-      this.prisma.lead.count({ where: { ...scope, createdAt: { gte: weekAgo } } }),
-      this.prisma.lead.count({
-        where: { ...scope, status: LeadStatus.CONVERTED, updatedAt: { gte: monthAgo } },
-      }),
-      this.prisma.lead.groupBy({
-        by: ['status'],
-        where: scope,
-        _count: { _all: true },
-      }),
-    ]);
+    const [dueToday, overdue, newThisWeek, converted30d, noNextAction, groups] =
+      await Promise.all([
+        this.prisma.lead.count({
+          where: { ...scope, status: { in: ACTIVE_STATUSES }, nextActionDate: today },
+        }),
+        this.prisma.lead.count({
+          where: { ...scope, status: { in: ACTIVE_STATUSES }, nextActionDate: { lt: today } },
+        }),
+        this.prisma.lead.count({ where: { ...scope, createdAt: { gte: weekAgo } } }),
+        this.prisma.lead.count({
+          where: { ...scope, status: LeadStatus.CONVERTED, updatedAt: { gte: monthAgo } },
+        }),
+        this.prisma.lead.count({
+          where: { ...scope, status: { in: ACTIVE_STATUSES }, nextActionDate: null },
+        }),
+        this.prisma.lead.groupBy({
+          by: ['status'],
+          where: scope,
+          _count: { _all: true },
+        }),
+      ]);
 
     const byStatus: Record<string, number> = {};
     for (const g of groups) byStatus[g.status] = g._count._all;
 
-    return { dueToday, overdue, newThisWeek, converted30d, byStatus };
+    return { dueToday, overdue, newThisWeek, converted30d, noNextAction, byStatus };
   }
 
   async findOne(user: AuthUser, id: string): Promise<Lead> {
@@ -161,7 +177,7 @@ export class LeadsService {
         requirementNote: dto.requirementNote,
         track: dto.track,
         temperature: dto.temperature,
-        nextActionDate: dto.nextActionDate ? new Date(dto.nextActionDate) : null,
+        nextActionDate: new Date(dto.nextActionDate),
         ownerId,
       },
     });
@@ -198,7 +214,12 @@ export class LeadsService {
     const lead = await this.findOne(user, id);
     const updated = await this.prisma.lead.update({
       where: { id },
-      data: { status: dto.status },
+      data: {
+        status: dto.status,
+        // Capture the reason when marking LOST; clear it if the lead is
+        // revived to any other status so a stale reason never lingers.
+        lostReason: dto.status === LeadStatus.LOST ? dto.lostReason ?? null : null,
+      },
     });
     if (lead.ownerId && lead.ownerId !== user.id) {
       await this.notifications.create({

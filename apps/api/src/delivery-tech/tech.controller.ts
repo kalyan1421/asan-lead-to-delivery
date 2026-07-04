@@ -6,6 +6,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { TechProject, UserRole } from '@prisma/client';
@@ -21,8 +22,8 @@ export class TechController {
   constructor(private readonly tech: TechService) {}
 
   @Get()
-  list() {
-    return this.tech.list();
+  list(@Query('clientId') clientId?: string) {
+    return this.tech.list(clientId);
   }
 
   @Get('by-deal/:dealId')

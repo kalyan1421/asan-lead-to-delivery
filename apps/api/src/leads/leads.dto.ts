@@ -44,10 +44,10 @@ export class CreateLeadDto {
   @IsEnum(LeadTemperature)
   temperature?: LeadTemperature;
 
-  @ApiPropertyOptional({ description: 'YYYY-MM-DD' })
-  @IsOptional()
+  @ApiProperty({ description: 'YYYY-MM-DD — every new lead must have a next action so the reminder engine can track it' })
   @IsDateString()
-  nextActionDate?: string;
+  @IsNotEmpty()
+  nextActionDate!: string;
 
   @ApiPropertyOptional({ description: 'Owner (ADMIN/LEAD_MANAGER only)' })
   @IsOptional()
@@ -101,6 +101,11 @@ export class ChangeStatusDto {
   @ApiProperty({ enum: LeadStatus })
   @IsEnum(LeadStatus)
   status!: LeadStatus;
+
+  @ApiPropertyOptional({ description: 'Why the lead was lost (captured when status = LOST)' })
+  @IsOptional()
+  @IsString()
+  lostReason?: string;
 }
 
 export class AssignLeadDto {
@@ -130,7 +135,7 @@ export class ListLeadsQuery {
   @IsUUID()
   ownerId?: string;
 
-  @ApiPropertyOptional({ description: 'today | overdue' })
+  @ApiPropertyOptional({ description: 'today | overdue | none' })
   @IsOptional()
   @IsString()
   due?: string;
@@ -139,4 +144,14 @@ export class ListLeadsQuery {
   @IsOptional()
   @IsString()
   search?: string;
+
+  @ApiPropertyOptional({ description: 'Created on/after (YYYY-MM-DD)' })
+  @IsOptional()
+  @IsDateString()
+  createdFrom?: string;
+
+  @ApiPropertyOptional({ description: 'Created on/before (YYYY-MM-DD)' })
+  @IsOptional()
+  @IsDateString()
+  createdTo?: string;
 }

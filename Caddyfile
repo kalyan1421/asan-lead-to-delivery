@@ -1,0 +1,25 @@
+# Caddy reverse proxy for Asan Lead-to-Delivery.
+#
+# Caddy terminates TLS (automatic Let's Encrypt certs) and proxies to the Next.js
+# web app on 127.0.0.1:3000. The web app itself proxies /api/* to the NestJS API
+# on localhost:4000 (see apps/web/next.config.mjs), so ONLY the web app is public —
+# the API and worker never listen on a public interface.
+#
+# Setup on the droplet:
+#   1. Point the domain's A record at the droplet IP.
+#   2. Replace app.asaninnovators.com below with the real hostname.
+#   3. sudo apt install caddy   (or the official Caddy repo)
+#   4. sudo cp Caddyfile /etc/caddy/Caddyfile && sudo systemctl reload caddy
+#   Caddy fetches and renews the HTTPS certificate automatically.
+
+app.asaninnovators.com {
+	encode gzip zstd
+
+	# Everything (including /api/*, which Next rewrites onward to the API) goes to web.
+	reverse_proxy 127.0.0.1:3000
+
+	# Optional: uncomment to send access logs to a file.
+	# log {
+	# 	output file /var/log/caddy/asan-ltd.log
+	# }
+}

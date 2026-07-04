@@ -39,8 +39,9 @@ export class DmService {
     });
   }
 
-  list() {
+  list(clientId?: string) {
     return this.prisma.dmEngagement.findMany({
+      where: clientId ? { deal: { clientId } } : {},
       orderBy: { createdAt: 'desc' },
       include: {
         deal: {

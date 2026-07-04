@@ -1,4 +1,11 @@
-import { Controller, Get, Res, StreamableFile } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Res,
+  StreamableFile,
+} from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { Response } from 'express';
@@ -49,6 +56,41 @@ export class ReportsController {
     res.set({
       'Content-Type': 'application/pdf',
       'Content-Disposition': 'attachment; filename="asan-leads-report.pdf"',
+    });
+    return new StreamableFile(buffer);
+  }
+
+  @Get('client/:id')
+  @ApiOperation({ summary: 'Per-client performance report (deals, calendar, delivery)' })
+  clientReport(@Param('id', ParseUUIDPipe) id: string) {
+    return this.reports.clientSummary(id);
+  }
+
+  @Get('client/:id/export.xlsx')
+  @ApiOperation({ summary: 'Export a client report as Excel' })
+  async clientXlsx(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<StreamableFile> {
+    const buffer = await this.reports.clientWorkbook(id);
+    res.set({
+      'Content-Type':
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Disposition': `attachment; filename="asan-client-${id}.xlsx"`,
+    });
+    return new StreamableFile(buffer);
+  }
+
+  @Get('client/:id/export.pdf')
+  @ApiOperation({ summary: 'Export a client report as PDF' })
+  async clientPdf(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<StreamableFile> {
+    const buffer = await this.reports.clientPdf(id);
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="asan-client-${id}.pdf"`,
     });
     return new StreamableFile(buffer);
   }

@@ -5,6 +5,7 @@ import {
   IsEnum,
   IsNotEmpty,
   IsNumber,
+  IsObject,
   IsOptional,
   IsString,
   ValidateNested,
@@ -20,10 +21,20 @@ export class InlineDealDto {
   @IsNotEmpty()
   title!: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ description: 'Monthly, pre-GST base amount (₹)' })
   @IsOptional()
   @IsNumber()
   sowAmount?: number;
+
+  @ApiPropertyOptional({ description: 'Pricing tier: STARTER | GROWTH | DOMINATOR | CUSTOM' })
+  @IsOptional()
+  @IsString()
+  package?: string;
+
+  @ApiPropertyOptional({ description: 'Sold services, e.g. { "meta_ads": true }' })
+  @IsOptional()
+  @IsObject()
+  services?: Record<string, boolean>;
 }
 
 export class ConvertLeadDto {
@@ -94,4 +105,9 @@ export class UpdateClientDto {
   @IsOptional()
   @IsString()
   address?: string;
+
+  @ApiPropertyOptional({ description: 'Google Drive assets link (empty string clears it)' })
+  @IsOptional()
+  @IsString()
+  driveUrl?: string;
 }

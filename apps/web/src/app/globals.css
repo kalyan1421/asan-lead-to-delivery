@@ -64,6 +64,20 @@ body {
   border-color: var(--color-rust);
 }
 
+/* Visible keyboard focus for every interactive element (mouse clicks stay clean
+   via :focus-visible). Ensures tabs, buttons, links, checkboxes are reachable. */
+a:focus-visible,
+button:focus-visible,
+select:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+[role='button']:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--color-rust);
+  outline-offset: 2px;
+  border-radius: 0.375rem;
+}
+
 .pill {
   display: inline-flex;
   align-items: center;

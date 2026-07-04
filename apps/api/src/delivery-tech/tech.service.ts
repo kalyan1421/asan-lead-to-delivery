@@ -40,8 +40,9 @@ export class TechService {
     });
   }
 
-  list() {
+  list(clientId?: string) {
     return this.prisma.techProject.findMany({
+      where: clientId ? { deal: { clientId } } : {},
       orderBy: { createdAt: 'desc' },
       include: {
         deal: {

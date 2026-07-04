@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { LeadStatus, Prisma, UserRole } from '@prisma/client';
 import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
@@ -180,6 +180,204 @@ export class ReportsService {
     doc.fillColor('#2563EB').fontSize(13).text('By status');
     doc.moveDown(0.4);
     for (const [k, v] of Object.entries(summary.byStatus)) line(k, v);
+
+    doc.end();
+    return done;
+  }
+
+  // ── Per-client performance report (TDD §6.4 "export per client") ──────
+
+  async clientSummary(clientId: string) {
+    const client = await this.prisma.client.findUnique({
+      where: { id: clientId },
+      select: { id: true, companyName: true, industry: true },
+    });
+    if (!client) throw new NotFoundException('Client not found');
+
+    const [deals, postGroups, tech, dm] = await Promise.all([
+      this.prisma.deal.findMany({
+        where: { clientId },
+        select: {
+          id: true,
+          title: true,
+          type: true,
+          status: true,
+          quotationStatus: true,
+          sowAmount: true,
+          package: true,
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.calendarEntry.groupBy({
+        by: ['status'],
+        where: { engagement: { deal: { clientId } } },
+        _count: { _all: true },
+      }),
+      this.prisma.techProject.findMany({
+        where: { deal: { clientId } },
+        select: { status: true, milestones: true, deal: { select: { title: true } } },
+      }),
+      this.prisma.dmEngagement.findMany({
+        where: { deal: { clientId } },
+        select: {
+          services: true,
+          deal: { select: { title: true } },
+          _count: { select: { socialAccounts: true, calendarEntries: true } },
+        },
+      }),
+    ]);
+
+    // Financials — DM deals are monthly retainers (GST is a recurring line);
+    // TECH deals are one-time project fees, kept separate so GST isn't applied
+    // to them as if monthly.
+    const monthlyBase = deals
+      .filter((d) => d.type === 'DIGITAL_MARKETING')
+      .reduce((s, d) => s + Number(d.sowAmount ?? 0), 0);
+    const oneTimeBase = deals
+      .filter((d) => d.type === 'TECH')
+      .reduce((s, d) => s + Number(d.sowAmount ?? 0), 0);
+    const gst = Math.round(monthlyBase * 0.18);
+    const dealsByStatus: Record<string, number> = {};
+    for (const d of deals) dealsByStatus[d.status] = (dealsByStatus[d.status] ?? 0) + 1;
+
+    // Content calendar — completed = POSTED.
+    const postsByStatus: Record<string, number> = {};
+    let postsTotal = 0;
+    for (const g of postGroups) {
+      postsByStatus[g.status] = g._count._all;
+      postsTotal += g._count._all;
+    }
+
+    // Delivery — milestone progress across the client's tech projects.
+    let milestonesDone = 0;
+    let milestonesTotal = 0;
+    const techProjects = tech.map((t) => {
+      const ms = Array.isArray(t.milestones) ? (t.milestones as { done?: boolean }[]) : [];
+      const done = ms.filter((m) => m?.done).length;
+      milestonesDone += done;
+      milestonesTotal += ms.length;
+      return { title: t.deal?.title ?? 'Tech project', status: t.status, done, total: ms.length };
+    });
+    const engagements = dm.map((e) => ({
+      title: e.deal?.title ?? 'Engagement',
+      services: Object.entries((e.services as Record<string, boolean>) ?? {})
+        .filter(([, v]) => v)
+        .map(([k]) => k),
+      socialAccounts: e._count.socialAccounts,
+      posts: e._count.calendarEntries,
+    }));
+
+    return {
+      client,
+      financials: {
+        monthlyBase,
+        gst,
+        total: monthlyBase + gst,
+        oneTimeBase,
+        dealCount: deals.length,
+        byStatus: dealsByStatus,
+        deals: deals.map((d) => ({
+          ...d,
+          sowAmount: d.sowAmount ? Number(d.sowAmount) : null,
+        })),
+      },
+      calendar: {
+        total: postsTotal,
+        completed: postsByStatus['POSTED'] ?? 0,
+        byStatus: postsByStatus,
+      },
+      delivery: { milestonesDone, milestonesTotal, techProjects, engagements },
+    };
+  }
+
+  /** Excel workbook for one client: Summary + Deals sheets. */
+  async clientWorkbook(clientId: string): Promise<Buffer> {
+    const s = await this.clientSummary(clientId);
+    const wb = new ExcelJS.Workbook();
+    wb.creator = 'Asan Innovators';
+
+    const sheet = wb.addWorksheet('Summary');
+    sheet.addRow(['Asan Innovators — Client Report']);
+    sheet.addRow([s.client.companyName]);
+    sheet.addRow([]);
+    sheet.addRow(['Metric', 'Value']);
+    sheet.addRow(['Deals', s.financials.dealCount]);
+    sheet.addRow(['Monthly value — DM (pre-GST)', s.financials.monthlyBase]);
+    sheet.addRow(['GST (18%)', s.financials.gst]);
+    sheet.addRow(['Monthly total (incl GST)', s.financials.total]);
+    sheet.addRow(['One-time — Tech (pre-GST)', s.financials.oneTimeBase]);
+    sheet.addRow(['Calendar posts', s.calendar.total]);
+    sheet.addRow(['Posts completed', s.calendar.completed]);
+    sheet.addRow(['Milestones', `${s.delivery.milestonesDone}/${s.delivery.milestonesTotal}`]);
+
+    const d = wb.addWorksheet('Deals');
+    d.columns = [
+      { header: 'Title', key: 'title', width: 30 },
+      { header: 'Type', key: 'type', width: 18 },
+      { header: 'Package', key: 'pkg', width: 14 },
+      { header: 'Status', key: 'status', width: 12 },
+      { header: 'Quotation', key: 'quotation', width: 12 },
+      { header: 'Monthly (INR)', key: 'amount', width: 14 },
+    ];
+    d.getRow(1).font = { bold: true };
+    for (const deal of s.financials.deals) {
+      d.addRow({
+        title: deal.title,
+        type: deal.type,
+        pkg: deal.package ?? '',
+        status: deal.status,
+        quotation: deal.quotationStatus,
+        amount: deal.sowAmount ?? '',
+      });
+    }
+    return Buffer.from(await wb.xlsx.writeBuffer());
+  }
+
+  /** Branded per-client PDF. */
+  async clientPdf(clientId: string): Promise<Buffer> {
+    const s = await this.clientSummary(clientId);
+    const doc = new PDFDocument({ margin: 50, size: 'A4' });
+    const chunks: Buffer[] = [];
+    const done = new Promise<Buffer>((resolve) => {
+      doc.on('data', (c: Buffer) => chunks.push(c));
+      doc.on('end', () => resolve(Buffer.concat(chunks)));
+    });
+
+    doc.fillColor('#2563EB').fontSize(22).text('ASAN INNOVATORS', { align: 'center' });
+    doc.fillColor('#334155').fontSize(10).text('Building Beyond Boundaries', { align: 'center' });
+    doc.moveDown();
+    doc.fillColor('#0f172a').fontSize(16).text(`Client Report — ${s.client.companyName}`, {
+      align: 'center',
+    });
+    doc.fontSize(9).fillColor('#64748b')
+      .text(new Date().toLocaleDateString('en-IN'), { align: 'center' });
+    doc.moveDown(1.5);
+
+    const line = (label: string, value: string | number) => {
+      doc.fillColor('#334155').fontSize(11).text(`${label}: `, { continued: true });
+      doc.fillColor('#0f172a').text(String(value));
+    };
+
+    doc.fillColor('#2563EB').fontSize(13).text('Financials');
+    doc.moveDown(0.4);
+    line('Deals', s.financials.dealCount);
+    line('Monthly — DM (pre-GST)', `INR ${s.financials.monthlyBase.toLocaleString('en-IN')}`);
+    line('GST (18%)', `INR ${s.financials.gst.toLocaleString('en-IN')}`);
+    line('Monthly total (incl GST)', `INR ${s.financials.total.toLocaleString('en-IN')}`);
+    line('One-time — Tech (pre-GST)', `INR ${s.financials.oneTimeBase.toLocaleString('en-IN')}`);
+    doc.moveDown();
+
+    doc.fillColor('#2563EB').fontSize(13).text('Content calendar');
+    doc.moveDown(0.4);
+    line('Total posts', s.calendar.total);
+    line('Completed (posted)', s.calendar.completed);
+    doc.moveDown();
+
+    doc.fillColor('#2563EB').fontSize(13).text('Delivery');
+    doc.moveDown(0.4);
+    line('Milestones done', `${s.delivery.milestonesDone}/${s.delivery.milestonesTotal}`);
+    line('Tech projects', s.delivery.techProjects.length);
+    line('DM engagements', s.delivery.engagements.length);
 
     doc.end();
     return done;

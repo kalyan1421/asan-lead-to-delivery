@@ -78,9 +78,17 @@ pnpm --filter api start             # node dist/main.js   (:4000)
 pnpm --filter web start             # next start -p 3000
 pnpm --filter worker start          # node dist/main.js   (background)
 ```
-There is no Dockerfile, docker-compose, or CI/CD pipeline in this repo yet — each app is a
-plain Node process today. For a persistent host, run the three `start` commands under a
-process manager (pm2/systemd) so they survive reboots and restart on crash.
+The three apps are plain Node processes. On a persistent host they run under **PM2** using
+[`ecosystem.config.cjs`](ecosystem.config.cjs) so they survive reboots and restart on crash,
+behind **Caddy** ([`Caddyfile`](Caddyfile)) which terminates HTTPS and proxies to the web app:
+```bash
+pnpm build
+pm2 start ecosystem.config.cjs      # api (:4000, localhost) · worker · web (127.0.0.1:3000)
+pm2 save && pm2 startup             # persist across reboots (run the printed command once)
+```
+Only the web app is public: Caddy → `127.0.0.1:3000`, and the web app proxies `/api/*` to the
+API on localhost — the API and worker never listen on a public interface. There is no
+CI/CD pipeline yet; deploys run via [`scripts/deploy.sh`](scripts/deploy.sh) (see §5).
 
 ### Stop
 - Dev: `Ctrl-C` in each `pnpm dev` terminal (or kill the parallel `pnpm dev` process group).
@@ -112,33 +120,36 @@ Auth sanity: an unauthenticated request to any non-`@Public()` API route should 
 
 ## 5. Deploy procedure
 
-There's no automated pipeline yet, so deploys are manual. Order matters — migrate the DB
-before rolling out the new API/worker binaries (both read/write the same schema).
+One command wraps the whole flow — [`scripts/deploy.sh`](scripts/deploy.sh) — which pulls,
+installs, migrates the DB **before** restarting binaries (both read the same schema), builds,
+and restarts PM2 in the safe order (api → worker → web):
 
-1. **Pull + install**
-   ```bash
-   git pull
-   pnpm install
-   ```
+```bash
+./scripts/deploy.sh
+```
+
+It is idempotent and safe to re-run. The manual equivalent, if you need to run a step in
+isolation:
+
+1. **Pull + install** — `git pull --ff-only && pnpm install --frozen-lockfile`
 2. **Database**
    ```bash
    pnpm db:generate      # regenerate Prisma client for the new schema
    pnpm db:deploy        # prisma migrate deploy — applies pending migrations (uses DIRECT_URL)
    pnpm db:rls           # re-apply RLS policies if prisma/rls/*.sql changed (safe to re-run)
    ```
-3. **Build**
+3. **Build** — `pnpm build` (api nest build + web next build + worker tsc)
+4. **Restart services** (this order, so the worker doesn't process jobs against a schema the
+   API hasn't started expecting yet):
    ```bash
-   pnpm build            # api (nest build) + web (next build) + worker (tsc)
-   ```
-4. **Restart services** (in this order, so the worker doesn't process jobs against a DB
-   schema the API hasn't started expecting yet):
-   ```bash
-   pnpm --filter api start      # or: pm2 restart api
-   pnpm --filter worker start   # or: pm2 restart worker
-   pnpm --filter web start      # or: pm2 restart web
+   pm2 restart api && pm2 restart worker && pm2 restart web
    ```
 5. **Verify** — run the health checks in §4, then smoke-test: log in, open `/leads`,
    open `/reports`, and confirm the worker log shows both queues `ready`.
+
+> **First deploy on a fresh droplet:** also run `pnpm db:seed` (creates the first ADMIN from
+> `ADMIN_EMAIL`), `pm2 save && pm2 startup`, and install the [`Caddyfile`](Caddyfile) —
+> see §3. Then create a Supabase Auth user matching `ADMIN_EMAIL` so first login JIT-links.
 
 ### Rollback
 - **Code:** redeploy the previous git commit/build artifact and restart the three services

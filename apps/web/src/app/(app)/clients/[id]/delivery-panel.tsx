@@ -25,6 +25,7 @@ function TechPanel({ deal }: { deal: Deal }) {
   const [tp, setTp] = useState<TechProject | null | undefined>(undefined);
   const [stackInput, setStackInput] = useState('');
   const [newMilestone, setNewMilestone] = useState('');
+  const [err, setErr] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const found = await apiClient<TechProject | null>(`/tech-projects/by-deal/${deal.id}`);
@@ -37,11 +38,16 @@ function TechPanel({ deal }: { deal: Deal }) {
   }, [load]);
 
   async function start() {
-    await apiClient('/tech-projects', {
-      method: 'POST',
-      body: JSON.stringify({ dealId: deal.id }),
-    });
-    void load();
+    setErr(null);
+    try {
+      await apiClient('/tech-projects', {
+        method: 'POST',
+        body: JSON.stringify({ dealId: deal.id }),
+      });
+      void load();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Could not start delivery');
+    }
   }
 
   async function patch(body: Record<string, unknown>) {
@@ -56,12 +62,15 @@ function TechPanel({ deal }: { deal: Deal }) {
   if (tp === undefined) return <p className="text-xs text-ink-faint">Loading delivery…</p>;
   if (tp === null)
     return (
-      <button
-        onClick={start}
-        className="rounded-lg bg-ink px-3 py-1.5 text-xs font-medium text-paper transition-colors hover:bg-ink/85"
-      >
-        Start tech delivery
-      </button>
+      <div className="space-y-1">
+        <button
+          onClick={start}
+          className="rounded-lg bg-ink px-3 py-1.5 text-xs font-medium text-paper transition-colors hover:bg-ink/85"
+        >
+          Start tech delivery
+        </button>
+        {err && <p className="text-xs text-brick">{err}</p>}
+      </div>
     );
 
   const milestones = tp.milestones ?? [];
@@ -166,6 +175,7 @@ function DmPanel({ deal }: { deal: Deal }) {
   const [eng, setEng] = useState<DmEngagement | null | undefined>(undefined);
   const [accounts, setAccounts] = useState<SocialAccount[]>([]);
   const [newAcc, setNewAcc] = useState({ platform: '', handle: '' });
+  const [err, setErr] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const found = await apiClient<DmEngagement | null>(`/dm-engagements/by-deal/${deal.id}`);
@@ -178,11 +188,16 @@ function DmPanel({ deal }: { deal: Deal }) {
   }, [load]);
 
   async function start() {
-    await apiClient('/dm-engagements', {
-      method: 'POST',
-      body: JSON.stringify({ dealId: deal.id }),
-    });
-    void load();
+    setErr(null);
+    try {
+      await apiClient('/dm-engagements', {
+        method: 'POST',
+        body: JSON.stringify({ dealId: deal.id }),
+      });
+      void load();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Could not start delivery');
+    }
   }
 
   async function toggleService(key: string) {
@@ -213,12 +228,15 @@ function DmPanel({ deal }: { deal: Deal }) {
   if (eng === undefined) return <p className="text-xs text-ink-faint">Loading delivery…</p>;
   if (eng === null)
     return (
-      <button
-        onClick={start}
-        className="rounded-lg bg-ink px-3 py-1.5 text-xs font-medium text-paper transition-colors hover:bg-ink/85"
-      >
-        Start DM engagement
-      </button>
+      <div className="space-y-1">
+        <button
+          onClick={start}
+          className="rounded-lg bg-ink px-3 py-1.5 text-xs font-medium text-paper transition-colors hover:bg-ink/85"
+        >
+          Start DM engagement
+        </button>
+        {err && <p className="text-xs text-brick">{err}</p>}
+      </div>
     );
 
   return (

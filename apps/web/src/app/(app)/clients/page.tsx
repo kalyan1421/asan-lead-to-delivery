@@ -1,19 +1,11 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { apiClient } from '@/lib/api-client';
-import type { Client } from '@/lib/types';
-
-function inr(v?: string | number | null): string {
-  if (v == null) return '—';
-  return new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    maximumFractionDigits: 0,
-  }).format(Number(v));
-}
+import { inr, type Client, type LeadTrack } from '@/lib/types';
+import { DateRangeFilter, inDateRange, type DateRange } from '@/components/date-range-filter';
 
 function totalValue(client: Client): number {
   return (client.deals ?? []).reduce((sum, d) => sum + Number(d.sowAmount ?? 0), 0);
@@ -25,6 +17,10 @@ export default function ClientsPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const [search, setSearch] = useState('');
+  const [track, setTrack] = useState<LeadTrack | 'ALL'>('ALL');
+  const [created, setCreated] = useState<DateRange>({});
+
   useEffect(() => {
     apiClient<Client[]>('/clients')
       .then(setClients)
@@ -32,14 +28,63 @@ export default function ClientsPage() {
       .finally(() => setLoading(false));
   }, []);
 
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return clients.filter((c) => {
+      if (track !== 'ALL' && c.lead?.track !== track) return false;
+      if (!inDateRange(c.createdAt, created)) return false;
+      if (q) {
+        const hay = `${c.companyName} ${c.pocName ?? ''} ${c.industry ?? ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [clients, search, track, created]);
+
+  const filtersActive = track !== 'ALL' || !!created.from || !!created.to || !!search.trim();
+
   return (
     <div className="px-8 py-8">
       <h1 className="font-display text-3xl font-semibold tracking-tight text-ink">Clients</h1>
-      <p className="mt-1 text-sm text-ink-soft">{clients.length} clients</p>
+      <p className="mt-1 text-sm text-ink-soft">
+        {filtered.length}
+        {filtersActive ? ` of ${clients.length}` : ''} clients
+      </p>
 
       {error && <p className="mt-4 text-sm text-brick">{error}</p>}
 
-      <div className="mt-6 overflow-hidden rounded-xl border border-line bg-surface">
+      <div className="mt-6 mb-4 flex flex-wrap items-center gap-2">
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search company / contact / industry"
+          className="input w-64 !py-1.5"
+        />
+        <select
+          className="input !w-auto !py-1.5 text-xs"
+          value={track}
+          onChange={(e) => setTrack(e.target.value as LeadTrack | 'ALL')}
+        >
+          <option value="ALL">All tracks</option>
+          <option value="TECH">Tech</option>
+          <option value="DIGITAL_MARKETING">Digital Marketing</option>
+        </select>
+        <DateRangeFilter value={created} onChange={setCreated} />
+        {filtersActive && (
+          <button
+            onClick={() => {
+              setSearch('');
+              setTrack('ALL');
+              setCreated({});
+            }}
+            className="text-xs font-medium text-rust hover:underline"
+          >
+            Clear
+          </button>
+        )}
+      </div>
+
+      <div className="overflow-hidden rounded-xl border border-line bg-surface">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-surface-sunken text-left text-xs uppercase tracking-wide text-ink-soft">
@@ -59,14 +104,16 @@ export default function ClientsPage() {
                     Loading…
                   </td>
                 </tr>
-              ) : clients.length === 0 ? (
+              ) : filtered.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-4 py-10 text-center text-ink-faint">
-                    No clients yet. Convert a positive lead to create one.
+                    {clients.length === 0
+                      ? 'No clients yet. Convert a positive lead to create one.'
+                      : 'No clients match these filters.'}
                   </td>
                 </tr>
               ) : (
-                clients.map((c) => (
+                filtered.map((c) => (
                   <tr
                     key={c.id}
                     onClick={() => router.push(`/clients/${c.id}`)}

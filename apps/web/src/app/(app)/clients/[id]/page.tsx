@@ -1,35 +1,68 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
-import { apiClient } from '@/lib/api-client';
+import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { apiClient, apiDownload } from '@/lib/api-client';
 import {
+  CALENDAR_STATUS_COLOR,
+  CALENDAR_STATUSES,
   DEAL_STATUSES,
   DM_PACKAGES,
+  DM_SERVICES,
+  gstBreakdown,
+  inr,
   QUOTATION_STATUSES,
+  type CalendarEntry,
   type Client,
   type Deal,
   type DealStatus,
+  type DmEngagement,
   type QuotationStatus,
   type SowDoc,
+  type TechProject,
 } from '@/lib/types';
+import { Modal } from '@/components/modal';
 import { DeliveryPanel } from './delivery-panel';
 
-function inr(v?: string | number | null): string {
-  if (v == null) return '—';
-  return new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    maximumFractionDigits: 0,
-  }).format(Number(v));
-}
+type ClientTab = 'overview' | 'delivery' | 'calendar' | 'reports';
+const CLIENT_TABS: { key: ClientTab; label: string }[] = [
+  { key: 'overview', label: 'Overview' },
+  { key: 'delivery', label: 'Delivery' },
+  { key: 'calendar', label: 'Calendar' },
+  { key: 'reports', label: 'Reports' },
+];
 
 export default function ClientDetailPage() {
+  return (
+    <Suspense fallback={<div className="px-8 py-8 text-ink-faint">Loading…</div>}>
+      <ClientDetail />
+    </Suspense>
+  );
+}
+
+function ClientDetail() {
   const { id } = useParams<{ id: string }>();
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const rawTab = searchParams.get('tab');
+  const tab: ClientTab = CLIENT_TABS.some((t) => t.key === rawTab)
+    ? (rawTab as ClientTab)
+    : 'overview';
+  const setTab = (t: ClientTab) => {
+    const sp = new URLSearchParams(searchParams.toString());
+    if (t === 'overview') sp.delete('tab');
+    else sp.set('tab', t);
+    const qs = sp.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
+
   const [client, setClient] = useState<Client | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dealModal, setDealModal] = useState(false);
+  const [assetsModal, setAssetsModal] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   const load = useCallback(async () => {
     try {
@@ -68,39 +101,93 @@ export default function ClientDetailPage() {
             {client.pocEmail ? ` · ${client.pocEmail}` : ''}
           </p>
         </div>
-        <button
-          onClick={() => setDealModal(true)}
-          className="rounded-lg bg-rust px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-rust-dark"
-        >
-          + New Deal
-        </button>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {client.driveUrl ? (
+            <>
+              <a
+                href={client.driveUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-1.5 rounded-lg border border-line px-3 py-2 text-sm font-medium text-ink-soft transition-colors hover:border-rust/40 hover:text-rust"
+              >
+                <FolderIcon /> Assets
+              </a>
+              <button
+                onClick={() => setAssetsModal(true)}
+                title="Edit assets link"
+                className="rounded-lg border border-line px-2.5 py-2 text-ink-soft transition-colors hover:bg-surface-sunken"
+              >
+                <EditIcon />
+              </button>
+            </>
+          ) : (
+            <button
+              onClick={() => setAssetsModal(true)}
+              className="flex items-center gap-1.5 rounded-lg border border-line px-3 py-2 text-sm font-medium text-ink-soft transition-colors hover:border-rust/40 hover:text-rust"
+            >
+              <FolderIcon /> + Assets
+            </button>
+          )}
+          <button
+            onClick={() => setDealModal(true)}
+            className="rounded-lg bg-rust px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-rust-dark"
+          >
+            + New Deal
+          </button>
+        </div>
       </div>
 
-      <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border border-line bg-surface p-4">
-          <p className="text-xs text-ink-soft">Total contract value</p>
-          <p className="mt-1 font-display text-xl font-semibold text-ink">{inr(totalValue)}</p>
-        </div>
-        <div className="rounded-xl border border-line bg-surface p-4">
-          <p className="text-xs text-ink-soft">Open pipeline</p>
-          <p className="mt-1 font-display text-xl font-semibold text-gold">{inr(openValue)}</p>
-        </div>
-        <div className="rounded-xl border border-line bg-surface p-4">
-          <p className="text-xs text-ink-soft">Deals</p>
-          <p className="mt-1 font-display text-xl font-semibold text-ink">{deals.length}</p>
-        </div>
+      <div className="mt-6 flex gap-1 border-b border-line">
+        {CLIENT_TABS.map((t) => (
+          <button
+            key={t.key}
+            onClick={() => setTab(t.key)}
+            className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium transition-colors ${
+              tab === t.key
+                ? 'border-rust text-rust'
+                : 'border-transparent text-ink-soft hover:text-ink'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
       </div>
 
-      <h2 className="mt-8 text-sm font-semibold uppercase tracking-wide text-ink-faint">
-        Deals ({client.deals?.length ?? 0})
-      </h2>
-      <div className="mt-3 space-y-4">
-        {(client.deals ?? []).length === 0 ? (
-          <p className="text-sm text-ink-faint">No deals yet.</p>
-        ) : (
-          client.deals!.map((deal) => <DealCard key={deal.id} deal={deal} />)
-        )}
-      </div>
+      {tab === 'overview' && (
+        <>
+          <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <div className="rounded-xl border border-line bg-surface p-4">
+              <p className="text-xs text-ink-soft">Deal value (sum)</p>
+              <p className="mt-1 font-display text-xl font-semibold text-ink">{inr(totalValue)}</p>
+            </div>
+            <div className="rounded-xl border border-line bg-surface p-4">
+              <p className="text-xs text-ink-soft">Open pipeline</p>
+              <p className="mt-1 font-display text-xl font-semibold text-gold">{inr(openValue)}</p>
+            </div>
+            <div className="rounded-xl border border-line bg-surface p-4">
+              <p className="text-xs text-ink-soft">Deals</p>
+              <p className="mt-1 font-display text-xl font-semibold text-ink">{deals.length}</p>
+            </div>
+          </div>
+
+          <h2 className="mt-8 text-sm font-semibold uppercase tracking-wide text-ink-faint">
+            Deals ({client.deals?.length ?? 0})
+          </h2>
+          <div className="mt-3 space-y-4">
+            {(client.deals ?? []).length === 0 ? (
+              <p className="text-sm text-ink-faint">No deals yet.</p>
+            ) : (
+              client.deals!.map((deal) => <DealCard key={deal.id} deal={deal} />)
+            )}
+          </div>
+        </>
+      )}
+
+      {tab === 'delivery' && <ClientDelivery clientId={client.id} reloadKey={reloadKey} />}
+      {tab === 'calendar' && <ClientCalendar clientId={client.id} reloadKey={reloadKey} />}
+      {tab === 'reports' && (
+        <ClientReports clientId={client.id} companyName={client.companyName} reloadKey={reloadKey} />
+      )}
 
       {dealModal && (
         <NewDealModal
@@ -109,8 +196,423 @@ export default function ClientDetailPage() {
           onCreated={() => {
             setDealModal(false);
             void load();
+            setReloadKey((k) => k + 1);
           }}
         />
+      )}
+
+      {assetsModal && (
+        <AssetsModal
+          client={client}
+          onClose={() => setAssetsModal(false)}
+          onSaved={() => {
+            setAssetsModal(false);
+            void load();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function AssetsModal({
+  client,
+  onClose,
+  onSaved,
+}: {
+  client: Client;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [url, setUrl] = useState(client.driveUrl ?? '');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save(value: string) {
+    setSaving(true);
+    setError(null);
+    try {
+      await apiClient(`/clients/${client.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ driveUrl: value.trim() }),
+      });
+      onSaved();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to save assets link');
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Modal onClose={onClose} className="w-full max-w-md rounded-xl bg-surface p-6 shadow-xl">
+        <h2 className="mb-1 font-display text-lg font-semibold text-ink">Assets link</h2>
+        <p className="mb-4 text-sm text-ink-soft">
+          Paste the Google Drive (or any) folder link for this client&apos;s creatives, brand
+          files and documents.
+        </p>
+        <input
+          className="input"
+          value={url}
+          autoFocus
+          onChange={(e) => setUrl(e.target.value)}
+          placeholder="https://drive.google.com/drive/folders/…"
+        />
+        {client.driveUrl && (
+          <a
+            href={client.driveUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-2 inline-block text-xs font-medium text-rust hover:underline"
+          >
+            Open current link ↗
+          </a>
+        )}
+        {error && <p className="mt-3 text-sm text-brick">{error}</p>}
+        <div className="mt-5 flex items-center justify-between gap-2">
+          {client.driveUrl ? (
+            <button
+              disabled={saving}
+              onClick={() => save('')}
+              className="rounded-lg px-3 py-2 text-sm text-brick hover:bg-brick-bg disabled:opacity-60"
+            >
+              Remove
+            </button>
+          ) : (
+            <span />
+          )}
+          <div className="flex gap-2">
+            <button
+              onClick={onClose}
+              className="rounded-lg px-3 py-2 text-sm text-ink-soft hover:bg-surface-sunken"
+            >
+              Cancel
+            </button>
+            <button
+              disabled={saving || !url.trim()}
+              onClick={() => save(url)}
+              className="rounded-lg bg-rust px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-rust-dark disabled:opacity-60"
+            >
+              {saving ? 'Saving…' : 'Save'}
+            </button>
+          </div>
+        </div>
+    </Modal>
+  );
+}
+
+function FolderIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z" />
+    </svg>
+  );
+}
+
+function EditIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+    </svg>
+  );
+}
+
+// ── Delivery tab: this client's tech projects + DM engagements ──────────
+function ClientDelivery({ clientId, reloadKey }: { clientId: string; reloadKey: number }) {
+  const [tech, setTech] = useState<TechProject[]>([]);
+  const [dm, setDm] = useState<DmEngagement[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    Promise.allSettled([
+      apiClient<TechProject[]>(`/tech-projects?clientId=${clientId}`),
+      apiClient<DmEngagement[]>(`/dm-engagements?clientId=${clientId}`),
+    ]).then(([t, d]) => {
+      if (t.status === 'fulfilled') setTech(t.value);
+      if (d.status === 'fulfilled') setDm(d.value);
+      setLoading(false);
+    });
+  }, [clientId, reloadKey]);
+
+  if (loading) return <p className="mt-6 text-ink-faint">Loading…</p>;
+  if (!tech.length && !dm.length)
+    return <p className="mt-6 text-sm text-ink-faint">No delivery started for this client yet.</p>;
+
+  return (
+    <div className="mt-6 space-y-8">
+      {tech.length > 0 && (
+        <section>
+          <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-faint">
+            Tech projects ({tech.length})
+          </h3>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {tech.map((tp) => {
+              const done = (tp.milestones ?? []).filter((m) => m.done).length;
+              const total = (tp.milestones ?? []).length;
+              return (
+                <div key={tp.id} className="rounded-xl border border-line bg-surface p-4">
+                  <p className="font-medium text-ink">{tp.deal?.title ?? 'Deal'}</p>
+                  <div className="mt-2 flex items-center gap-2">
+                    <span className="rounded bg-surface-sunken px-1.5 py-0.5 text-xs text-ink-soft">
+                      {tp.status.replace('_', ' ')}
+                    </span>
+                    <span className="text-xs text-ink-faint">{done}/{total} milestones</span>
+                  </div>
+                  {tp.stack.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1">
+                      {tp.stack.slice(0, 5).map((s) => (
+                        <span key={s} className="rounded bg-surface-sunken px-1.5 py-0.5 font-mono text-[10px] text-ink-soft">
+                          {s}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {dm.length > 0 && (
+        <section>
+          <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-faint">
+            DM engagements ({dm.length})
+          </h3>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {dm.map((e) => {
+              const active = DM_SERVICES.filter((s) => e.services?.[s.key]);
+              return (
+                <div key={e.id} className="rounded-xl border border-line bg-surface p-4">
+                  <div className="flex items-start justify-between">
+                    <p className="font-medium text-ink">{e.deal?.title ?? 'Deal'}</p>
+                    <Link
+                      href={`/calendar?engagementId=${e.id}`}
+                      className="text-xs font-medium text-rust hover:underline"
+                    >
+                      Calendar →
+                    </Link>
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-1">
+                    {active.slice(0, 6).map((s) => (
+                      <span key={s.key} className="rounded bg-rust-light/50 px-1.5 py-0.5 text-[10px] text-rust-dark">
+                        {s.label}
+                      </span>
+                    ))}
+                    {active.length === 0 && (
+                      <span className="text-xs text-ink-faint">No services set</span>
+                    )}
+                  </div>
+                  <p className="mt-2 text-xs text-ink-faint">
+                    {e._count?.socialAccounts ?? 0} accounts · {e._count?.calendarEntries ?? 0} posts
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}
+
+// ── Calendar tab: this client's posts, grouped by production stage ──────
+function ClientCalendar({ clientId, reloadKey }: { clientId: string; reloadKey: number }) {
+  const [entries, setEntries] = useState<CalendarEntry[] | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    apiClient<CalendarEntry[]>(`/calendar?clientId=${clientId}`)
+      .then(setEntries)
+      .catch((e) => setErr(e instanceof Error ? e.message : 'Failed to load calendar'));
+  }, [clientId, reloadKey]);
+
+  if (err) {
+    const roleBlocked = /role|forbidden/i.test(err);
+    return (
+      <p className="mt-6 text-sm text-ink-faint">
+        {roleBlocked
+          ? "Calendar isn't available for your role."
+          : "Couldn't load the calendar — try again."}
+      </p>
+    );
+  }
+  if (!entries) return <p className="mt-6 text-ink-faint">Loading…</p>;
+  if (entries.length === 0)
+    return <p className="mt-6 text-sm text-ink-faint">No calendar posts for this client yet.</p>;
+
+  return (
+    <div className="mt-6">
+      <div className="mb-3 flex items-center justify-between">
+        <p className="text-sm text-ink-soft">{entries.length} posts</p>
+        <Link
+          href={`/calendar?clientId=${clientId}`}
+          className="text-xs font-medium text-rust hover:underline"
+        >
+          Open full calendar →
+        </Link>
+      </div>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {CALENDAR_STATUSES.map((st) => {
+          const items = entries.filter((e) => e.status === st);
+          return (
+            <div key={st} className="rounded-xl border border-line bg-surface-sunken p-3">
+              <div className="mb-2 flex items-center justify-between">
+                <span className={`pill ${CALENDAR_STATUS_COLOR[st]}`}>{st}</span>
+                <span className="text-xs text-ink-faint">{items.length}</span>
+              </div>
+              <div className="space-y-2">
+                {items.length === 0 ? (
+                  <p className="text-xs text-ink-faint">—</p>
+                ) : (
+                  items.map((e) => (
+                    <div key={e.id} className="rounded-lg border border-line bg-surface p-2 text-xs">
+                      <p className="font-medium text-ink">
+                        {e.platform}
+                        {e.postType ? ` · ${e.postType}` : ''}
+                      </p>
+                      <p className="text-ink-faint">
+                        {new Date(e.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}
+                      </p>
+                      {e.assignedTo && <p className="text-ink-faint">{e.assignedTo.fullName}</p>}
+                      {e.creativeUrl && (
+                        <a
+                          href={e.creativeUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-rust hover:underline"
+                        >
+                          Creative ↗
+                        </a>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ── Reports tab: this client's performance + export ─────────────────────
+interface ClientReport {
+  client: { id: string; companyName: string; industry?: string | null };
+  financials: {
+    monthlyBase: number;
+    gst: number;
+    total: number;
+    oneTimeBase: number;
+    dealCount: number;
+    byStatus: Record<string, number>;
+    deals: {
+      id: string;
+      title: string;
+      type: string;
+      status: string;
+      quotationStatus: string;
+      sowAmount: number | null;
+      package: string | null;
+    }[];
+  };
+  calendar: { total: number; completed: number; byStatus: Record<string, number> };
+  delivery: { milestonesDone: number; milestonesTotal: number };
+}
+
+function ClientReports({
+  clientId,
+  companyName,
+  reloadKey,
+}: {
+  clientId: string;
+  companyName: string;
+  reloadKey: number;
+}) {
+  const [rep, setRep] = useState<ClientReport | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    apiClient<ClientReport>(`/reports/client/${clientId}`)
+      .then(setRep)
+      .catch((e) => setErr(e instanceof Error ? e.message : 'Failed to load report'));
+  }, [clientId, reloadKey]);
+
+  if (err) return <p className="mt-6 text-sm text-brick">{err}</p>;
+  if (!rep) return <p className="mt-6 text-ink-faint">Loading…</p>;
+
+  const { financials: f, calendar: c, delivery: d } = rep;
+  const metrics: { label: string; value: string; tone?: string }[] = [
+    { label: 'Monthly — DM (pre-GST)', value: inr(f.monthlyBase) },
+    { label: '+ GST 18%', value: inr(f.gst) },
+    { label: 'Monthly total', value: inr(f.total), tone: 'text-moss' },
+    { label: 'One-time — Tech', value: inr(f.oneTimeBase) },
+    { label: 'Deals', value: String(f.dealCount) },
+    { label: 'Posts (total)', value: String(c.total) },
+    { label: 'Posts completed', value: String(c.completed), tone: 'text-moss' },
+    { label: 'Milestones', value: `${d.milestonesDone}/${d.milestonesTotal}` },
+  ];
+
+  return (
+    <div className="mt-6 space-y-6">
+      <div className="flex flex-wrap gap-2">
+        <button
+          onClick={() => apiDownload(`/reports/client/${clientId}/export.pdf`, `${companyName}-report.pdf`)}
+          className="rounded-lg border border-line px-3 py-2 text-sm font-medium text-ink-soft transition-colors hover:border-rust/40 hover:text-rust"
+        >
+          Export PDF
+        </button>
+        <button
+          onClick={() => apiDownload(`/reports/client/${clientId}/export.xlsx`, `${companyName}-report.xlsx`)}
+          className="rounded-lg border border-line px-3 py-2 text-sm font-medium text-ink-soft transition-colors hover:border-rust/40 hover:text-rust"
+        >
+          Export Excel
+        </button>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {metrics.map((m) => (
+          <div key={m.label} className="rounded-xl border border-line bg-surface p-4">
+            <p className="text-xs text-ink-soft">{m.label}</p>
+            <p className={`mt-1 font-display text-xl font-semibold ${m.tone ?? 'text-ink'}`}>
+              {m.value}
+            </p>
+          </div>
+        ))}
+      </div>
+
+      {f.deals.length > 0 && (
+        <div className="overflow-hidden rounded-xl border border-line bg-surface">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-surface-sunken text-left text-xs uppercase tracking-wide text-ink-soft">
+                <tr>
+                  <th className="px-4 py-2">Deal</th>
+                  <th className="px-4 py-2">Type</th>
+                  <th className="px-4 py-2">Package</th>
+                  <th className="px-4 py-2">Status</th>
+                  <th className="px-4 py-2">Monthly</th>
+                </tr>
+              </thead>
+              <tbody>
+                {f.deals.map((deal) => (
+                  <tr key={deal.id} className="border-t border-line">
+                    <td className="px-4 py-2 font-medium text-ink">{deal.title}</td>
+                    <td className="px-4 py-2 text-ink-soft">
+                      {deal.type === 'TECH' ? 'Tech' : 'Digital Mktg'}
+                    </td>
+                    <td className="px-4 py-2 text-ink-soft">{deal.package ?? '—'}</td>
+                    <td className="px-4 py-2 text-ink-soft">{deal.status}</td>
+                    <td className="px-4 py-2 font-mono text-xs text-ink-soft">
+                      {inr(deal.sowAmount)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
       )}
     </div>
   );
@@ -298,6 +800,10 @@ function NewDealModal({
     setSaving(true);
     setError(null);
     try {
+      const pkg = DM_PACKAGES.find((p) => p.key === packageKey);
+      const pkgServices = pkg
+        ? Object.fromEntries(pkg.services.map((s) => [s, true]))
+        : undefined;
       const deal = await apiClient<{ id: string }>('/deals', {
         method: 'POST',
         body: JSON.stringify({
@@ -305,10 +811,11 @@ function NewDealModal({
           type,
           title,
           ...(sowAmount ? { sowAmount: Number(sowAmount) } : {}),
+          ...(packageKey ? { package: packageKey } : {}),
+          ...(pkgServices ? { services: pkgServices } : {}),
         }),
       });
 
-      const pkg = DM_PACKAGES.find((p) => p.key === packageKey);
       if (pkg) {
         const eng = await apiClient<{ id: string }>('/dm-engagements', {
           method: 'POST',
@@ -332,8 +839,7 @@ function NewDealModal({
   const selectedPackage = DM_PACKAGES.find((p) => p.key === packageKey);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 px-4">
-      <div className="w-full max-w-md rounded-xl bg-surface p-6 shadow-xl">
+    <Modal onClose={onClose} className="w-full max-w-md rounded-xl bg-surface p-6 shadow-xl">
         <h2 className="mb-4 font-display text-lg font-semibold text-ink">New Deal</h2>
         <div className="space-y-3">
           <label className="block text-sm">
@@ -369,7 +875,7 @@ function NewDealModal({
               </select>
               {selectedPackage && (
                 <span className="mt-1 block rounded-lg bg-surface-sunken p-2 text-xs text-ink-soft">
-                  {selectedPackage.tagline}. ₹{selectedPackage.gstAmount.toLocaleString('en-IN')}
+                  {selectedPackage.tagline}. {inr(gstBreakdown(selectedPackage.monthlyAmount).total)}
                   /mo incl. 18% GST. Enables:{' '}
                   {selectedPackage.services.map((s) => s.replace('_', ' ')).join(', ')}.
                   {selectedPackage.unmodeled && (
@@ -385,12 +891,12 @@ function NewDealModal({
             <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} />
           </label>
           <label className="block text-sm">
-            <span className="mb-1 block font-medium text-ink">SOW amount (₹)</span>
+            <span className="mb-1 block font-medium text-ink">Monthly amount (₹, pre-GST)</span>
             <input
               className="input"
               inputMode="numeric"
               value={sowAmount}
-              onChange={(e) => setSowAmount(e.target.value)}
+              onChange={(e) => setSowAmount(e.target.value.replace(/[^0-9]/g, ''))}
             />
           </label>
         </div>
@@ -407,7 +913,6 @@ function NewDealModal({
             {saving ? 'Saving…' : 'Create'}
           </button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

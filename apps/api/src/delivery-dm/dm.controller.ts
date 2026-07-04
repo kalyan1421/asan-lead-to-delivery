@@ -7,6 +7,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { DmEngagement, SocialAccount, UserRole } from '@prisma/client';
@@ -33,8 +34,8 @@ export class DmController {
   constructor(private readonly dm: DmService) {}
 
   @Get()
-  list() {
-    return this.dm.list();
+  list(@Query('clientId') clientId?: string) {
+    return this.dm.list(clientId);
   }
 
   @Get('by-deal/:dealId')

@@ -11,7 +11,10 @@ import {
   type Lead,
   type LeadStats,
   type LeadStatus,
+  type LeadTemperature,
+  type LeadTrack,
 } from '@/lib/types';
+import { DateRangeFilter, type DateRange } from '@/components/date-range-filter';
 
 function fmtDate(d?: string | null): string {
   if (!d) return '—';
@@ -39,7 +42,11 @@ export default function LeadsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<LeadStatus | 'ALL'>('ALL');
+  const [track, setTrack] = useState<LeadTrack | 'ALL'>('ALL');
+  const [temperature, setTemperature] = useState<LeadTemperature | 'ALL'>('ALL');
+  const [created, setCreated] = useState<DateRange>({});
   const [search, setSearch] = useState('');
+  const [noActionOnly, setNoActionOnly] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [stats, setStats] = useState<LeadStats | null>(null);
 
@@ -48,7 +55,15 @@ export default function LeadsPage() {
     setError(null);
     try {
       const params = new URLSearchParams();
-      if (status !== 'ALL') params.set('status', status);
+      if (noActionOnly) {
+        params.set('due', 'none');
+      } else if (status !== 'ALL') {
+        params.set('status', status);
+      }
+      if (track !== 'ALL') params.set('track', track);
+      if (temperature !== 'ALL') params.set('temperature', temperature);
+      if (created.from) params.set('createdFrom', created.from);
+      if (created.to) params.set('createdTo', created.to);
       if (search.trim()) params.set('search', search.trim());
       const qs = params.toString();
       setLeads(await apiClient<Lead[]>(`/leads${qs ? `?${qs}` : ''}`));
@@ -57,7 +72,7 @@ export default function LeadsPage() {
     } finally {
       setLoading(false);
     }
-  }, [status, search]);
+  }, [status, track, temperature, created, search, noActionOnly]);
 
   useEffect(() => {
     void load();
@@ -110,13 +125,36 @@ export default function LeadsPage() {
         ))}
       </div>
 
+      {stats && stats.noNextAction > 0 && (
+        <button
+          onClick={() => setNoActionOnly((v) => !v)}
+          className={`mb-4 flex w-full items-center gap-2 rounded-lg border px-4 py-3 text-left text-sm transition-colors ${
+            noActionOnly
+              ? 'border-brick bg-brick-bg text-brick'
+              : 'border-gold/40 bg-gold-bg text-ink-soft hover:bg-gold-bg/70'
+          }`}
+        >
+          <span className="font-semibold text-brick">{stats.noNextAction}</span>
+          <span>
+            active {stats.noNextAction === 1 ? 'lead has' : 'leads have'} no next action — they
+            won&apos;t trigger reminders.
+          </span>
+          <span className="ml-auto font-medium underline">
+            {noActionOnly ? 'Show all' : 'Show them'}
+          </span>
+        </button>
+      )}
+
       <div className="mb-4 flex flex-wrap items-center gap-2">
         {(['ALL', ...LEAD_STATUSES] as const).map((s) => (
           <button
             key={s}
-            onClick={() => setStatus(s)}
+            onClick={() => {
+              setNoActionOnly(false);
+              setStatus(s);
+            }}
             className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-              status === s
+              !noActionOnly && status === s
                 ? 'bg-ink text-paper'
                 : 'bg-surface-sunken text-ink-soft hover:bg-line'
             }`}
@@ -130,6 +168,41 @@ export default function LeadsPage() {
           placeholder="Search name / email / phone"
           className="input ml-auto w-64 !py-1.5"
         />
+      </div>
+
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <select
+          className="input !w-auto !py-1.5 text-xs"
+          value={track}
+          onChange={(e) => setTrack(e.target.value as LeadTrack | 'ALL')}
+        >
+          <option value="ALL">All tracks</option>
+          <option value="TECH">Tech</option>
+          <option value="DIGITAL_MARKETING">Digital Marketing</option>
+        </select>
+        <select
+          className="input !w-auto !py-1.5 text-xs"
+          value={temperature}
+          onChange={(e) => setTemperature(e.target.value as LeadTemperature | 'ALL')}
+        >
+          <option value="ALL">All temps</option>
+          <option value="HOT">Hot</option>
+          <option value="WARM">Warm</option>
+          <option value="COLD">Cold</option>
+        </select>
+        <DateRangeFilter value={created} onChange={setCreated} />
+        {(track !== 'ALL' || temperature !== 'ALL' || created.from || created.to) && (
+          <button
+            onClick={() => {
+              setTrack('ALL');
+              setTemperature('ALL');
+              setCreated({});
+            }}
+            className="text-xs font-medium text-rust hover:underline"
+          >
+            Clear
+          </button>
+        )}
       </div>
 
       {error && (
@@ -306,7 +379,7 @@ function NewLeadModal({
           <Field label="Source">
             <input className="input" value={form.source} onChange={set('source')} />
           </Field>
-          <Field label="Next action date">
+          <Field label="Next action date *">
             <input
               type="date"
               className="input"
@@ -334,8 +407,9 @@ function NewLeadModal({
             Cancel
           </button>
           <button
-            disabled={saving || !form.name.trim()}
+            disabled={saving || !form.name.trim() || !form.nextActionDate}
             onClick={save}
+            title={!form.nextActionDate ? 'Set a next action date so the lead triggers reminders' : undefined}
             className="rounded-lg bg-rust px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-rust-dark disabled:opacity-60"
           >
             {saving ? 'Saving…' : 'Create'}

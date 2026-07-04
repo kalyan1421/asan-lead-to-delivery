@@ -4,6 +4,7 @@ import {
   IsEnum,
   IsNotEmpty,
   IsNumber,
+  IsObject,
   IsOptional,
   IsString,
   IsUUID,
@@ -23,10 +24,20 @@ export class CreateDealDto {
   @IsNotEmpty()
   title!: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ description: 'Monthly, pre-GST base amount (₹)' })
   @IsOptional()
   @IsNumber()
   sowAmount?: number;
+
+  @ApiPropertyOptional({ description: 'Pricing tier: STARTER | GROWTH | DOMINATOR | CUSTOM' })
+  @IsOptional()
+  @IsString()
+  package?: string;
+
+  @ApiPropertyOptional({ description: 'Sold services, e.g. { "meta_ads": true }' })
+  @IsOptional()
+  @IsObject()
+  services?: Record<string, boolean>;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -45,10 +56,20 @@ export class UpdateDealDto {
   @IsEnum(DealType)
   type?: DealType;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ description: 'Monthly, pre-GST base amount (₹)' })
   @IsOptional()
   @IsNumber()
   sowAmount?: number;
+
+  @ApiPropertyOptional({ description: 'Pricing tier: STARTER | GROWTH | DOMINATOR | CUSTOM' })
+  @IsOptional()
+  @IsString()
+  package?: string;
+
+  @ApiPropertyOptional({ description: 'Sold services, e.g. { "meta_ads": true }' })
+  @IsOptional()
+  @IsObject()
+  services?: Record<string, boolean>;
 }
 
 export class QuotationStatusDto {

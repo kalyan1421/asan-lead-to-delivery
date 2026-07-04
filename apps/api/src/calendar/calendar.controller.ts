@@ -20,13 +20,16 @@ import {
 } from './calendar.dto';
 import { CalendarService } from './calendar.service';
 
-// Calendar: ADMIN all · SOCIAL_HANDLER edit · CREATIVE status only · AD_MANAGER view (TDD §7).
+// Calendar: ADMIN all · SOCIAL_HANDLER edit · CREATIVE status only · AD_MANAGER/LEAD_MANAGER view.
+// LEAD_MANAGER gets read (list/findOne) only — the write routes below re-declare @Roles
+// without it, and method-level roles override the class list (see RolesGuard).
 @ApiTags('calendar')
 @Roles(
   UserRole.ADMIN,
   UserRole.SOCIAL_HANDLER,
   UserRole.CREATIVE,
   UserRole.AD_MANAGER,
+  UserRole.LEAD_MANAGER,
 )
 @Controller('calendar')
 export class CalendarController {

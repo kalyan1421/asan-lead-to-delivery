@@ -21,6 +21,8 @@ export class DealsService {
         type: dto.type,
         title: dto.title,
         sowAmount: dto.sowAmount,
+        package: dto.package,
+        services: dto.services ?? {},
         ownerId: dto.ownerId,
       },
     });
