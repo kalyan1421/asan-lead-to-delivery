@@ -21,6 +21,7 @@ export default function TeamPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
+  const [editing, setEditing] = useState<TeamMember | null>(null);
   const [rowError, setRowError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -96,18 +97,19 @@ export default function TeamPage() {
               <th className="px-4 py-3">Role</th>
               <th className="px-4 py-3">Auth linked</th>
               <th className="px-4 py-3">Status</th>
+              <th className="px-4 py-3" />
             </tr>
           </thead>
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={5} className="px-4 py-10 text-center text-ink-faint">
+                <td colSpan={6} className="px-4 py-10 text-center text-ink-faint">
                   Loading…
                 </td>
               </tr>
             ) : members.length === 0 ? (
               <tr>
-                <td colSpan={5} className="px-4 py-10 text-center text-ink-faint">
+                <td colSpan={6} className="px-4 py-10 text-center text-ink-faint">
                   No team members yet.
                 </td>
               </tr>
@@ -148,6 +150,14 @@ export default function TeamPage() {
                       {m.active ? 'Active' : 'Inactive'}
                     </button>
                   </td>
+                  <td className="px-4 py-3 text-right">
+                    <button
+                      onClick={() => setEditing(m)}
+                      className="text-xs font-medium text-rust hover:underline"
+                    >
+                      Edit
+                    </button>
+                  </td>
                 </tr>
               ))
             )}
@@ -160,6 +170,17 @@ export default function TeamPage() {
           onClose={() => setModalOpen(false)}
           onCreated={() => {
             setModalOpen(false);
+            void load();
+          }}
+        />
+      )}
+
+      {editing && (
+        <EditMemberModal
+          member={editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
             void load();
           }}
         />
@@ -256,6 +277,111 @@ function NewMemberModal({
             className="rounded-lg bg-rust px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-rust-dark disabled:opacity-60"
           >
             {saving ? 'Saving…' : 'Add member'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function EditMemberModal({
+  member,
+  onClose,
+  onSaved,
+}: {
+  member: TeamMember;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [fullName, setFullName] = useState(member.fullName);
+  const [email, setEmail] = useState(member.email);
+  const [role, setRole] = useState<TeamRole>(member.role);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save() {
+    setSaving(true);
+    setError(null);
+    try {
+      if (fullName.trim() !== member.fullName || email.trim().toLowerCase() !== member.email) {
+        await apiClient(`/users/${member.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            fullName: fullName.trim(),
+            email: email.trim().toLowerCase(),
+          }),
+        });
+      }
+      if (role !== member.role) {
+        await apiClient(`/users/${member.id}/role`, {
+          method: 'PATCH',
+          body: JSON.stringify({ role }),
+        });
+      }
+      onSaved();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to save changes');
+      setSaving(false);
+    }
+  }
+
+  const isPending = member.email.startsWith('pending.');
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 px-4">
+      <div className="w-full max-w-md rounded-xl bg-surface p-6 shadow-xl">
+        <h2 className="mb-4 font-display text-lg font-semibold text-ink">Edit team member</h2>
+        {isPending && (
+          <p className="mb-4 rounded-lg bg-gold-bg p-2 text-xs text-gold">
+            This is a placeholder email. Replace it with their real address so their Supabase
+            Auth login can link to this record.
+          </p>
+        )}
+        <div className="space-y-3">
+          <label className="block text-sm">
+            <span className="mb-1 block font-medium text-ink">Full name *</span>
+            <input className="input" value={fullName} onChange={(e) => setFullName(e.target.value)} />
+          </label>
+          <label className="block text-sm">
+            <span className="mb-1 block font-medium text-ink">Email *</span>
+            <input
+              type="email"
+              className="input"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          </label>
+          <label className="block text-sm">
+            <span className="mb-1 block font-medium text-ink">Role *</span>
+            <select
+              className="input"
+              value={role}
+              onChange={(e) => setRole(e.target.value as TeamRole)}
+            >
+              {ROLES.map((r) => (
+                <option key={r} value={r}>
+                  {ROLE_LABEL[r]}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        {error && <p className="mt-3 text-sm text-brick">{error}</p>}
+
+        <div className="mt-5 flex justify-end gap-2">
+          <button
+            onClick={onClose}
+            className="rounded-lg px-3 py-2 text-sm text-ink-soft hover:bg-surface-sunken"
+          >
+            Cancel
+          </button>
+          <button
+            disabled={saving || !fullName.trim() || !email.trim()}
+            onClick={save}
+            className="rounded-lg bg-rust px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-rust-dark disabled:opacity-60"
+          >
+            {saving ? 'Saving…' : 'Save changes'}
           </button>
         </div>
       </div>

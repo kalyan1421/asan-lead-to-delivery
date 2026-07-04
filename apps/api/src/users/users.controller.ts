@@ -18,6 +18,7 @@ import {
   SetClientDto,
   UpdateMeDto,
   UpdateRoleDto,
+  UpdateUserDetailsDto,
 } from './users.dto';
 import { UsersService } from './users.service';
 
@@ -42,8 +43,8 @@ export class UsersController {
   }
 
   @Get()
-  @Roles(UserRole.ADMIN)
-  @ApiOperation({ summary: 'List team members (ADMIN)' })
+  @Roles(UserRole.ADMIN, UserRole.LEAD_MANAGER)
+  @ApiOperation({ summary: 'List team members (ADMIN, LEAD_MANAGER for lead reassignment)' })
   findAll(): Promise<User[]> {
     return this.users.findAll();
   }
@@ -59,6 +60,16 @@ export class UsersController {
   @Roles(UserRole.ADMIN)
   findOne(@Param('id', ParseUUIDPipe) id: string): Promise<User> {
     return this.users.findOne(id);
+  }
+
+  @Patch(':id')
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: "Edit a team member's name/email (ADMIN)" })
+  updateDetails(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateUserDetailsDto,
+  ): Promise<User> {
+    return this.users.updateDetails(id, dto);
   }
 
   @Patch(':id/role')

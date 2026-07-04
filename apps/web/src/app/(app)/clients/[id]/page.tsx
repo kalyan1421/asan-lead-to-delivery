@@ -46,13 +46,19 @@ export default function ClientDetailPage() {
   if (error) return <div className="px-8 py-8 text-brick">{error}</div>;
   if (!client) return <div className="px-8 py-8 text-ink-faint">Loading…</div>;
 
+  const deals = client.deals ?? [];
+  const totalValue = deals.reduce((sum, d) => sum + Number(d.sowAmount ?? 0), 0);
+  const openValue = deals
+    .filter((d) => d.status === 'OPEN')
+    .reduce((sum, d) => sum + Number(d.sowAmount ?? 0), 0);
+
   return (
     <div className="px-8 py-8">
       <Link href="/clients" className="text-sm text-rust hover:underline">
         ← Back to clients
       </Link>
 
-      <div className="mt-3 flex items-start justify-between">
+      <div className="mt-3 flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="font-display text-3xl font-semibold tracking-tight text-ink">
             {client.companyName}
@@ -68,6 +74,21 @@ export default function ClientDetailPage() {
         >
           + New Deal
         </button>
+      </div>
+
+      <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div className="rounded-xl border border-line bg-surface p-4">
+          <p className="text-xs text-ink-soft">Total contract value</p>
+          <p className="mt-1 font-display text-xl font-semibold text-ink">{inr(totalValue)}</p>
+        </div>
+        <div className="rounded-xl border border-line bg-surface p-4">
+          <p className="text-xs text-ink-soft">Open pipeline</p>
+          <p className="mt-1 font-display text-xl font-semibold text-gold">{inr(openValue)}</p>
+        </div>
+        <div className="rounded-xl border border-line bg-surface p-4">
+          <p className="text-xs text-ink-soft">Deals</p>
+          <p className="mt-1 font-display text-xl font-semibold text-ink">{deals.length}</p>
+        </div>
       </div>
 
       <h2 className="mt-8 text-sm font-semibold uppercase tracking-wide text-ink-faint">

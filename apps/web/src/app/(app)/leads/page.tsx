@@ -9,6 +9,7 @@ import {
   STATUS_COLOR,
   TEMP_COLOR,
   type Lead,
+  type LeadStats,
   type LeadStatus,
 } from '@/lib/types';
 
@@ -40,6 +41,7 @@ export default function LeadsPage() {
   const [status, setStatus] = useState<LeadStatus | 'ALL'>('ALL');
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
+  const [stats, setStats] = useState<LeadStats | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -61,9 +63,22 @@ export default function LeadsPage() {
     void load();
   }, [load]);
 
+  useEffect(() => {
+    apiClient<LeadStats>('/leads/stats')
+      .then(setStats)
+      .catch(() => setStats(null));
+  }, []);
+
+  const statCards = [
+    { label: 'Due today', value: stats?.dueToday, tone: 'text-teal' },
+    { label: 'Overdue', value: stats?.overdue, tone: 'text-brick' },
+    { label: 'New this week', value: stats?.newThisWeek, tone: 'text-ink' },
+    { label: 'Converted (30d)', value: stats?.converted30d, tone: 'text-moss' },
+  ];
+
   return (
     <div className="px-8 py-8">
-      <div className="mb-6 flex items-center justify-between">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-3xl font-semibold tracking-tight text-ink">Leads</h1>
           <p className="text-sm text-ink-soft">{leads.length} shown</p>
@@ -82,6 +97,17 @@ export default function LeadsPage() {
             + New Lead
           </button>
         </div>
+      </div>
+
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {statCards.map((c) => (
+          <div key={c.label} className="rounded-xl border border-line bg-surface p-4">
+            <p className="text-xs text-ink-soft">{c.label}</p>
+            <p className={`mt-1 font-display text-2xl font-semibold ${c.tone}`}>
+              {c.value ?? '—'}
+            </p>
+          </div>
+        ))}
       </div>
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -113,62 +139,92 @@ export default function LeadsPage() {
       )}
 
       <div className="overflow-hidden rounded-xl border border-line bg-surface">
-        <table className="w-full text-sm">
-          <thead className="bg-surface-sunken text-left text-xs uppercase tracking-wide text-ink-soft">
-            <tr>
-              <th className="px-4 py-3">Name</th>
-              <th className="px-4 py-3">Track</th>
-              <th className="px-4 py-3">Status</th>
-              <th className="px-4 py-3">Temp</th>
-              <th className="px-4 py-3">Owner</th>
-              <th className="px-4 py-3">Next action</th>
-            </tr>
-          </thead>
-          <tbody>
-            {loading ? (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="bg-surface-sunken text-left text-xs uppercase tracking-wide text-ink-soft">
               <tr>
-                <td colSpan={6} className="px-4 py-10 text-center text-ink-faint">
-                  Loading…
-                </td>
+                <th className="px-4 py-3">Name</th>
+                <th className="px-4 py-3">Contact</th>
+                <th className="px-4 py-3">Track</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3">Temp</th>
+                <th className="px-4 py-3">Owner</th>
+                <th className="px-4 py-3">Next action</th>
               </tr>
-            ) : leads.length === 0 ? (
-              <tr>
-                <td colSpan={6} className="px-4 py-10 text-center text-ink-faint">
-                  No leads yet.
-                </td>
-              </tr>
-            ) : (
-              leads.map((lead) => (
-                <tr
-                  key={lead.id}
-                  onClick={() => router.push(`/leads/${lead.id}`)}
-                  className="cursor-pointer border-t border-line transition-colors hover:bg-surface-sunken/60"
-                >
-                  <td className="px-4 py-3 font-medium text-ink">{lead.name}</td>
-                  <td className="px-4 py-3 text-ink-soft">
-                    {lead.track === 'TECH' ? 'Tech' : 'Digital Mktg'}
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className={`pill ${STATUS_COLOR[lead.status]}`}>
-                      {lead.status.replace('_', ' ')}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className={`pill ${TEMP_COLOR[lead.temperature]}`}>
-                      {lead.temperature}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-ink-soft">
-                    {lead.owner?.fullName ?? '—'}
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs text-ink-soft">
-                    {fmtDate(lead.nextActionDate)}
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr>
+                  <td colSpan={7} className="px-4 py-10 text-center text-ink-faint">
+                    Loading…
                   </td>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+              ) : leads.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-4 py-10 text-center text-ink-faint">
+                    No leads yet.
+                  </td>
+                </tr>
+              ) : (
+                leads.map((lead) => (
+                  <tr
+                    key={lead.id}
+                    onClick={() => router.push(`/leads/${lead.id}`)}
+                    className="cursor-pointer border-t border-line transition-colors hover:bg-surface-sunken/60"
+                  >
+                    <td className="px-4 py-3 font-medium text-ink whitespace-nowrap">{lead.name}</td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-2">
+                        {lead.contactPhone && (
+                          <a
+                            href={`tel:${lead.contactPhone}`}
+                            onClick={(e) => e.stopPropagation()}
+                            title={lead.contactPhone}
+                            className="rounded-lg border border-line p-1.5 text-ink-soft transition-colors hover:border-rust/40 hover:text-rust"
+                          >
+                            <PhoneIcon />
+                          </a>
+                        )}
+                        {lead.contactEmail && (
+                          <a
+                            href={`mailto:${lead.contactEmail}`}
+                            onClick={(e) => e.stopPropagation()}
+                            title={lead.contactEmail}
+                            className="rounded-lg border border-line p-1.5 text-ink-soft transition-colors hover:border-rust/40 hover:text-rust"
+                          >
+                            <MailIcon />
+                          </a>
+                        )}
+                        {!lead.contactPhone && !lead.contactEmail && (
+                          <span className="text-ink-faint">—</span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap text-ink-soft">
+                      {lead.track === 'TECH' ? 'Tech' : 'Digital Mktg'}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className={`pill whitespace-nowrap ${STATUS_COLOR[lead.status]}`}>
+                        {lead.status.replace('_', ' ')}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className={`pill ${TEMP_COLOR[lead.temperature]}`}>
+                        {lead.temperature}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap text-ink-soft">
+                      {lead.owner?.fullName ?? '—'}
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap font-mono text-xs text-ink-soft">
+                      {fmtDate(lead.nextActionDate)}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       {modalOpen && (
@@ -304,5 +360,22 @@ function Field({
       <span className="mb-1 block font-medium text-ink">{label}</span>
       {children}
     </label>
+  );
+}
+
+function PhoneIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.362 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.338 1.85.573 2.81.7A2 2 0 0 1 22 16.92z" />
+    </svg>
+  );
+}
+
+function MailIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <rect x="2" y="4" width="20" height="16" rx="2" />
+      <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+    </svg>
   );
 }

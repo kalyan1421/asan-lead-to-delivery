@@ -11,6 +11,7 @@ import {
   type FollowupChannel,
   type Lead,
   type LeadStatus,
+  type TeamMember,
 } from '@/lib/types';
 
 const CHANNELS: FollowupChannel[] = ['CALL', 'MESSAGE', 'EMAIL', 'VISIT'];
@@ -32,6 +33,8 @@ export default function LeadDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [convertOpen, setConvertOpen] = useState(false);
+  const [team, setTeam] = useState<TeamMember[] | null>(null);
+  const [assignError, setAssignError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -47,6 +50,14 @@ export default function LeadDetailPage() {
     void load();
   }, [load]);
 
+  useEffect(() => {
+    // Owner reassignment is ADMIN/LEAD_MANAGER only — GET /users is scoped the
+    // same way, so a 403 here just means "not allowed to reassign," not an error.
+    apiClient<TeamMember[]>('/users')
+      .then(setTeam)
+      .catch(() => setTeam(null));
+  }, []);
+
   async function changeStatus(status: LeadStatus) {
     if (!lead) return;
     await apiClient(`/leads/${lead.id}/status`, {
@@ -54,6 +65,20 @@ export default function LeadDetailPage() {
       body: JSON.stringify({ status }),
     });
     void load();
+  }
+
+  async function reassign(ownerId: string) {
+    if (!lead) return;
+    setAssignError(null);
+    try {
+      await apiClient(`/leads/${lead.id}/assign`, {
+        method: 'PATCH',
+        body: JSON.stringify({ ownerId }),
+      });
+      void load();
+    } catch (e) {
+      setAssignError(e instanceof Error ? e.message : 'Failed to reassign owner');
+    }
   }
 
   if (loading) return <div className="px-8 py-8 text-ink-faint">Loading…</div>;
@@ -66,12 +91,12 @@ export default function LeadDetailPage() {
         ← Back to leads
       </Link>
 
-      <div className="mt-3 flex items-start justify-between">
+      <div className="mt-3 flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="font-display text-3xl font-semibold tracking-tight text-ink">
             {lead.name}
           </h1>
-          <div className="mt-2 flex items-center gap-2">
+          <div className="mt-2 flex flex-wrap items-center gap-2">
             <span className={`pill ${STATUS_COLOR[lead.status]}`}>
               {lead.status.replace('_', ' ')}
             </span>
@@ -83,7 +108,7 @@ export default function LeadDetailPage() {
             </span>
           </div>
         </div>
-        <div className="flex items-end gap-3">
+        <div className="flex flex-wrap items-end gap-3">
           {!lead.client && lead.status !== 'CONVERTED' && (
             <button
               onClick={() => setConvertOpen(true)}
@@ -99,6 +124,25 @@ export default function LeadDetailPage() {
             >
               View client →
             </Link>
+          )}
+          {team && (
+            <label className="text-sm">
+              <span className="mb-1 block font-medium text-ink-soft">Owner</span>
+              <select
+                value={lead.ownerId ?? ''}
+                onChange={(e) => void reassign(e.target.value)}
+                className="input"
+              >
+                <option value="" disabled>
+                  Unassigned
+                </option>
+                {team.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.fullName}
+                  </option>
+                ))}
+              </select>
+            </label>
           )}
           <label className="text-sm">
             <span className="mb-1 block font-medium text-ink-soft">Move to</span>
@@ -116,6 +160,7 @@ export default function LeadDetailPage() {
           </label>
         </div>
       </div>
+      {assignError && <p className="mt-2 text-sm text-brick">{assignError}</p>}
 
       {convertOpen && (
         <ConvertModal

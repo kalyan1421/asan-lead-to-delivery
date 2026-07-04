@@ -76,6 +76,7 @@ export class ClientsService {
       include: {
         lead: { select: { id: true, name: true, track: true } },
         _count: { select: { deals: true } },
+        deals: { select: { sowAmount: true, status: true } },
       },
     });
   }

@@ -31,6 +31,19 @@ export class UpdateRoleDto {
   role!: UserRole;
 }
 
+export class UpdateUserDetailsDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  fullName?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsEmail()
+  email?: string;
+}
+
 export class SetActiveDto {
   @ApiProperty()
   @IsBoolean()

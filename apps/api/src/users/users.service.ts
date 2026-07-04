@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { Prisma, User } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { CreateUserDto } from './users.dto';
+import { CreateUserDto, UpdateUserDetailsDto } from './users.dto';
 
 @Injectable()
 export class UsersService {
@@ -27,6 +27,28 @@ export class UsersService {
     try {
       return await this.prisma.user.create({
         data: { fullName: dto.fullName, email, role: dto.role },
+      });
+    } catch (err) {
+      if (
+        err instanceof Prisma.PrismaClientKnownRequestError &&
+        err.code === 'P2002'
+      ) {
+        throw new BadRequestException('A user with this email already exists');
+      }
+      throw err;
+    }
+  }
+
+  /** ADMIN edits a team member's name/email (e.g. swapping in a real address for a placeholder). */
+  async updateDetails(id: string, dto: UpdateUserDetailsDto): Promise<User> {
+    await this.findOne(id);
+    try {
+      return await this.prisma.user.update({
+        where: { id },
+        data: {
+          ...(dto.fullName !== undefined ? { fullName: dto.fullName } : {}),
+          ...(dto.email !== undefined ? { email: dto.email.toLowerCase() } : {}),
+        },
       });
     } catch (err) {
       if (

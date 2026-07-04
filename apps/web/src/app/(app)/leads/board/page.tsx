@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { apiClient } from '@/lib/api-client';
-import { LEAD_STATUSES, STATUS_COLOR, type Lead, type LeadStatus } from '@/lib/types';
+import { LEAD_STATUSES, STATUS_COLOR, TEMP_COLOR, type Lead, type LeadStatus } from '@/lib/types';
 
 export default function BoardPage() {
   const [board, setBoard] = useState<Record<LeadStatus, Lead[]> | null>(null);
@@ -47,7 +47,12 @@ export default function BoardPage() {
                     href={`/leads/${lead.id}`}
                     className="block rounded-lg border border-line bg-surface p-3 transition-colors hover:border-rust/40 hover:shadow-[0_1px_3px_rgba(34,26,18,0.06)]"
                   >
-                    <p className="text-sm font-medium text-ink">{lead.name}</p>
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="text-sm font-medium text-ink">{lead.name}</p>
+                      <span className={`pill shrink-0 ${TEMP_COLOR[lead.temperature]}`}>
+                        {lead.temperature}
+                      </span>
+                    </div>
                     <p className="mt-1 text-xs text-ink-soft">
                       {lead.track === 'TECH' ? 'Tech' : 'Digital Mktg'} ·{' '}
                       {lead.owner?.fullName ?? 'Unassigned'}
