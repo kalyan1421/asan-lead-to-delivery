@@ -1,0 +1,39 @@
+name: asan-lead-to-delivery
+
+# Local dev dependencies only (Postgres + Redis). Supabase Auth/Storage stay on the
+# cloud project — see apps/api/.env / apps/worker/.env. Host ports are non-standard
+# (5434 / 6380) to avoid clashing with other projects' containers on this machine.
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: asan-ltd-postgres
+    environment:
+      POSTGRES_USER: asan
+      POSTGRES_PASSWORD: asan
+      POSTGRES_DB: asan_lead_to_delivery
+    ports:
+      - "5434:5432"
+    volumes:
+      - asan_ltd_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U asan -d asan_lead_to_delivery"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: asan-ltd-redis
+    ports:
+      - "6380:6379"
+    volumes:
+      - asan_ltd_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  asan_ltd_postgres_data:
+  asan_ltd_redis_data:

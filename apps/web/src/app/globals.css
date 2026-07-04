@@ -1,0 +1,76 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-display: var(--font-fraunces), 'Georgia', serif;
+  --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
+
+  /* Warm paper neutrals */
+  --color-paper: #faf6ee;
+  --color-surface: #fffdf9;
+  --color-surface-sunken: #f1e9d9;
+  --color-ink: #221a12;
+  --color-ink-soft: #73654e;
+  --color-ink-faint: #a89877;
+  --color-line: #e4d7bd;
+  --color-line-strong: #cfba91;
+
+  /* Accent — terracotta */
+  --color-rust: #c1502b;
+  --color-rust-dark: #983c20;
+  --color-rust-light: #f2dac9;
+
+  /* Status language, shared across leads / deals / delivery / calendar */
+  --color-stone: #8a7a5e;
+  --color-stone-bg: #efe7d4;
+  --color-teal: #3d6660;
+  --color-teal-bg: #dbe9e4;
+  --color-gold: #8f680d;
+  --color-gold-bg: #f1e0b0;
+  --color-moss: #3e5d33;
+  --color-moss-bg: #dce7cd;
+  --color-brick: #8c3324;
+  --color-brick-bg: #f1d9cc;
+  --color-plum: #6b4a5e;
+  --color-plum-bg: #e8dce4;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+.input {
+  width: 100%;
+  border-radius: 0.5rem;
+  border: 1px solid var(--color-line);
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  outline: none;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  transition: border-color 150ms ease;
+}
+.input::placeholder {
+  color: var(--color-ink-faint);
+}
+.input:focus {
+  border-color: var(--color-rust);
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 9999px;
+  padding: 0.125rem 0.625rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}

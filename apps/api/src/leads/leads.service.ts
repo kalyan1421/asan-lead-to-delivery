@@ -1,0 +1,251 @@
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { Lead, LeadStatus, Prisma, UserRole } from '@prisma/client';
+import { AuthUser } from '../auth/auth.types';
+import { NotificationsService } from '../notifications/notifications.service';
+import { PrismaService } from '../prisma/prisma.service';
+import {
+  AssignLeadDto,
+  ChangeStatusDto,
+  CreateLeadDto,
+  ListLeadsQuery,
+  UpdateLeadDto,
+} from './leads.dto';
+
+const ACTIVE_STATUSES: LeadStatus[] = [
+  LeadStatus.NEW,
+  LeadStatus.CONTACTED,
+  LeadStatus.FOLLOW_UP,
+  LeadStatus.POSITIVE,
+];
+
+const PIPELINE_ORDER: LeadStatus[] = [
+  LeadStatus.NEW,
+  LeadStatus.CONTACTED,
+  LeadStatus.FOLLOW_UP,
+  LeadStatus.POSITIVE,
+  LeadStatus.CONVERTED,
+  LeadStatus.LOST,
+];
+
+/** Midnight UTC for today (used for date-column comparisons). */
+function todayUtc(): Date {
+  const now = new Date();
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+}
+
+@Injectable()
+export class LeadsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifications: NotificationsService,
+  ) {}
+
+  /** ADMIN/LEAD_MANAGER see all; AD_MANAGER/SOCIAL_HANDLER only their own. */
+  private scopeWhere(user: AuthUser): Prisma.LeadWhereInput {
+    if (user.role === UserRole.ADMIN || user.role === UserRole.LEAD_MANAGER) {
+      return {};
+    }
+    return { ownerId: user.id };
+  }
+
+  private canAssignOthers(user: AuthUser): boolean {
+    return user.role === UserRole.ADMIN || user.role === UserRole.LEAD_MANAGER;
+  }
+
+  async list(user: AuthUser, q: ListLeadsQuery): Promise<Lead[]> {
+    const where: Prisma.LeadWhereInput = { ...this.scopeWhere(user) };
+
+    if (q.status) where.status = q.status;
+    if (q.track) where.track = q.track;
+    if (q.temperature) where.temperature = q.temperature;
+    if (q.ownerId && this.canAssignOthers(user)) where.ownerId = q.ownerId;
+
+    if (q.due === 'today') {
+      where.status = { in: ACTIVE_STATUSES };
+      where.nextActionDate = todayUtc();
+    } else if (q.due === 'overdue') {
+      where.status = { in: ACTIVE_STATUSES };
+      where.nextActionDate = { lt: todayUtc() };
+    }
+
+    if (q.search) {
+      where.OR = [
+        { name: { contains: q.search, mode: 'insensitive' } },
+        { contactEmail: { contains: q.search, mode: 'insensitive' } },
+        { contactPhone: { contains: q.search, mode: 'insensitive' } },
+      ];
+    }
+
+    return this.prisma.lead.findMany({
+      where,
+      include: { owner: { select: { id: true, fullName: true } } },
+      orderBy: [{ nextActionDate: { sort: 'asc', nulls: 'last' } }, { createdAt: 'desc' }],
+    });
+  }
+
+  /** Leads grouped by status for the pipeline board. */
+  async board(user: AuthUser): Promise<Record<LeadStatus, Lead[]>> {
+    const leads = await this.prisma.lead.findMany({
+      where: this.scopeWhere(user),
+      include: { owner: { select: { id: true, fullName: true } } },
+      orderBy: { updatedAt: 'desc' },
+    });
+    const grouped = Object.fromEntries(
+      PIPELINE_ORDER.map((s) => [s, [] as Lead[]]),
+    ) as Record<LeadStatus, Lead[]>;
+    for (const lead of leads) grouped[lead.status].push(lead);
+    return grouped;
+  }
+
+  async stats(user: AuthUser): Promise<{
+    dueToday: number;
+    overdue: number;
+    newThisWeek: number;
+    converted30d: number;
+    byStatus: Record<string, number>;
+  }> {
+    const scope = this.scopeWhere(user);
+    const today = todayUtc();
+    const weekAgo = new Date(today.getTime() - 7 * 86400000);
+    const monthAgo = new Date(today.getTime() - 30 * 86400000);
+
+    const [dueToday, overdue, newThisWeek, converted30d, groups] = await Promise.all([
+      this.prisma.lead.count({
+        where: { ...scope, status: { in: ACTIVE_STATUSES }, nextActionDate: today },
+      }),
+      this.prisma.lead.count({
+        where: { ...scope, status: { in: ACTIVE_STATUSES }, nextActionDate: { lt: today } },
+      }),
+      this.prisma.lead.count({ where: { ...scope, createdAt: { gte: weekAgo } } }),
+      this.prisma.lead.count({
+        where: { ...scope, status: LeadStatus.CONVERTED, updatedAt: { gte: monthAgo } },
+      }),
+      this.prisma.lead.groupBy({
+        by: ['status'],
+        where: scope,
+        _count: { _all: true },
+      }),
+    ]);
+
+    const byStatus: Record<string, number> = {};
+    for (const g of groups) byStatus[g.status] = g._count._all;
+
+    return { dueToday, overdue, newThisWeek, converted30d, byStatus };
+  }
+
+  async findOne(user: AuthUser, id: string): Promise<Lead> {
+    const lead = await this.prisma.lead.findFirst({
+      where: { id, ...this.scopeWhere(user) },
+      include: {
+        owner: { select: { id: true, fullName: true, email: true } },
+        followups: {
+          orderBy: { createdAt: 'desc' },
+          include: { loggedBy: { select: { id: true, fullName: true } } },
+        },
+        client: { select: { id: true } },
+      },
+    });
+    if (!lead) throw new NotFoundException('Lead not found');
+    return lead;
+  }
+
+  async create(user: AuthUser, dto: CreateLeadDto): Promise<Lead> {
+    const ownerId = this.canAssignOthers(user) ? dto.ownerId ?? user.id : user.id;
+
+    const lead = await this.prisma.lead.create({
+      data: {
+        name: dto.name,
+        contactPhone: dto.contactPhone,
+        contactEmail: dto.contactEmail,
+        source: dto.source,
+        requirementNote: dto.requirementNote,
+        track: dto.track,
+        temperature: dto.temperature,
+        nextActionDate: dto.nextActionDate ? new Date(dto.nextActionDate) : null,
+        ownerId,
+      },
+    });
+
+    if (ownerId !== user.id) {
+      await this.notifications.create({
+        userId: ownerId,
+        title: `New lead assigned: ${lead.name}`,
+        body: dto.requirementNote ?? undefined,
+        link: `/leads/${lead.id}`,
+        email: true,
+      });
+    }
+    return lead;
+  }
+
+  async update(user: AuthUser, id: string, dto: UpdateLeadDto): Promise<Lead> {
+    await this.findOne(user, id); // scope check
+    return this.prisma.lead.update({
+      where: { id },
+      data: {
+        ...dto,
+        nextActionDate:
+          dto.nextActionDate !== undefined
+            ? dto.nextActionDate
+              ? new Date(dto.nextActionDate)
+              : null
+            : undefined,
+      },
+    });
+  }
+
+  async changeStatus(user: AuthUser, id: string, dto: ChangeStatusDto): Promise<Lead> {
+    const lead = await this.findOne(user, id);
+    const updated = await this.prisma.lead.update({
+      where: { id },
+      data: { status: dto.status },
+    });
+    if (lead.ownerId && lead.ownerId !== user.id) {
+      await this.notifications.create({
+        userId: lead.ownerId,
+        title: `Lead "${lead.name}" moved to ${dto.status}`,
+        link: `/leads/${lead.id}`,
+      });
+    }
+    return updated;
+  }
+
+  async assign(user: AuthUser, id: string, dto: AssignLeadDto): Promise<Lead> {
+    if (!this.canAssignOthers(user)) {
+      throw new ForbiddenException('Not allowed to reassign leads');
+    }
+    await this.findOne(user, id);
+    const owner = await this.prisma.user.findUnique({ where: { id: dto.ownerId } });
+    if (!owner) throw new NotFoundException('Owner not found');
+
+    const updated = await this.prisma.lead.update({
+      where: { id },
+      data: { ownerId: dto.ownerId },
+    });
+    await this.notifications.create({
+      userId: dto.ownerId,
+      title: `Lead assigned to you: ${updated.name}`,
+      link: `/leads/${updated.id}`,
+      email: true,
+    });
+    return updated;
+  }
+
+  async remove(user: AuthUser, id: string): Promise<{ id: string }> {
+    if (!this.canAssignOthers(user)) {
+      throw new ForbiddenException('Not allowed to delete leads');
+    }
+    await this.findOne(user, id);
+    await this.prisma.lead.delete({ where: { id } });
+    return { id };
+  }
+
+  /** Called by FollowupsService after a follow-up is logged. */
+  async syncNextAction(leadId: string, nextActionDate: Date | null): Promise<void> {
+    if (nextActionDate === null) return;
+    await this.prisma.lead.update({
+      where: { id: leadId },
+      data: { nextActionDate },
+    });
+  }
+}

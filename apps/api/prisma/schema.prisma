@@ -1,0 +1,325 @@
+// Asan Lead-to-Delivery — data model (TDD v1.0 §4)
+// One shared model connects every stage: lead → follow-up → client → deal → delivery.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ─────────────────────────────── Enums ───────────────────────────────
+
+enum UserRole {
+  ADMIN
+  LEAD_MANAGER
+  AD_MANAGER
+  SOCIAL_HANDLER
+  CREATIVE
+  CLIENT // buyer-portal read-only access (Phase 4)
+}
+
+enum LeadTrack {
+  TECH
+  DIGITAL_MARKETING
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  FOLLOW_UP
+  POSITIVE
+  CONVERTED
+  LOST
+}
+
+enum LeadTemperature {
+  HOT
+  WARM
+  COLD
+}
+
+enum FollowupChannel {
+  CALL
+  MESSAGE
+  EMAIL
+  VISIT
+}
+
+enum DealType {
+  TECH
+  DIGITAL_MARKETING
+}
+
+enum QuotationStatus {
+  DRAFT
+  SENT
+  APPROVED
+  REJECTED
+}
+
+enum DealStatus {
+  OPEN
+  WON
+  LOST
+}
+
+enum CalendarStatus {
+  PLANNED
+  DESIGNED
+  SCHEDULED
+  POSTED
+}
+
+enum ReminderEntityType {
+  LEAD
+  FOLLOWUP
+  CALENDAR_ENTRY
+  PROJECT
+}
+
+enum ReminderStatus {
+  PENDING
+  SENT
+  DONE
+}
+
+// ─────────────────────────────── Models ───────────────────────────────
+
+/// Team members. Backed by Supabase Auth: `authId` = Supabase auth user uid,
+/// JIT-linked by email on first login (see AuthService).
+model User {
+  id        String   @id @default(uuid()) @db.Uuid
+  authId    String?  @unique @map("auth_id") @db.Uuid
+  fullName  String   @map("full_name")
+  email     String   @unique
+  role      UserRole @default(LEAD_MANAGER)
+  active    Boolean  @default(true)
+  // CLIENT-role users link to the Client they can read (buyer portal, Phase 4).
+  clientId  String?  @map("client_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  client              Client?         @relation("ClientUsers", fields: [clientId], references: [id], onDelete: SetNull)
+  ownedLeads          Lead[]          @relation("LeadOwner")
+  ownedDeals          Deal[]          @relation("DealOwner")
+  loggedFollowups     Followup[]      @relation("FollowupLoggedBy")
+  assignedCalendar    CalendarEntry[] @relation("CalendarAssignee")
+  assignedReminders   Reminder[]      @relation("ReminderAssignee")
+  generatedSowDocs    SowDoc[]        @relation("SowGeneratedBy")
+  notifications       Notification[]
+
+  @@index([role])
+  @@index([clientId])
+  @@map("users")
+}
+
+model Lead {
+  id             String          @id @default(uuid()) @db.Uuid
+  name           String
+  contactPhone   String?         @map("contact_phone")
+  contactEmail   String?         @map("contact_email")
+  source         String?
+  requirementNote String?        @map("requirement_note")
+  track          LeadTrack
+  status         LeadStatus      @default(NEW)
+  temperature    LeadTemperature @default(WARM)
+  ownerId        String?         @map("owner_id") @db.Uuid
+  nextActionDate DateTime?       @map("next_action_date") @db.Date
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @updatedAt @map("updated_at")
+
+  owner     User?      @relation("LeadOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  followups Followup[]
+  client    Client?
+
+  @@index([status])
+  @@index([ownerId])
+  @@index([nextActionDate])
+  @@map("leads")
+}
+
+/// Append-only timeline. `nextActionDate` on the latest follow-up drives reminders (TDD §6.1).
+model Followup {
+  id             String          @id @default(uuid()) @db.Uuid
+  leadId         String          @map("lead_id") @db.Uuid
+  channel        FollowupChannel
+  note           String?
+  outcome        String?
+  loggedById     String?         @map("logged_by") @db.Uuid
+  nextActionDate DateTime?       @map("next_action_date") @db.Date
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @updatedAt @map("updated_at")
+
+  lead     Lead  @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  loggedBy User? @relation("FollowupLoggedBy", fields: [loggedById], references: [id], onDelete: SetNull)
+
+  @@index([leadId])
+  @@map("followups")
+}
+
+/// Converted client. `leadId` preserves the origin link (one client per lead).
+model Client {
+  id          String   @id @default(uuid()) @db.Uuid
+  leadId      String   @unique @map("lead_id") @db.Uuid
+  companyName String   @map("company_name")
+  industry    String?
+  pocName     String?  @map("poc_name")
+  pocPhone    String?  @map("poc_phone")
+  pocEmail    String?  @map("poc_email")
+  address     String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  lead  Lead   @relation(fields: [leadId], references: [id], onDelete: Restrict)
+  deals Deal[]
+  users User[] @relation("ClientUsers")
+
+  @@map("clients")
+}
+
+model Deal {
+  id              String          @id @default(uuid()) @db.Uuid
+  clientId        String          @map("client_id") @db.Uuid
+  type            DealType
+  title           String
+  sowAmount       Decimal?        @map("sow_amount") @db.Decimal(14, 2)
+  quotationStatus QuotationStatus @default(DRAFT) @map("quotation_status")
+  status          DealStatus      @default(OPEN)
+  ownerId         String?         @map("owner_id") @db.Uuid
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
+
+  client        Client        @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  owner         User?         @relation("DealOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  techProject   TechProject?
+  dmEngagement  DmEngagement?
+  sowDocs       SowDoc[]
+
+  @@index([clientId])
+  @@index([status])
+  @@map("deals")
+}
+
+model TechProject {
+  id         String   @id @default(uuid()) @db.Uuid
+  dealId     String   @unique @map("deal_id") @db.Uuid
+  stack      String[] // tags: Flutter, NestJS, Supabase…
+  milestones Json     @default("[]")
+  status     String   @default("planned")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  deal Deal @relation(fields: [dealId], references: [id], onDelete: Cascade)
+
+  @@map("tech_projects")
+}
+
+model DmEngagement {
+  id           String   @id @default(uuid()) @db.Uuid
+  dealId       String   @unique @map("deal_id") @db.Uuid
+  services     Json     @default("{}") // flags: meta_ads, google_ads, gmb, pmax, youtube_ads, whatsapp_sms, social_handling, seo, geo, aeo, creatives_shoots
+  budgets      Json     @default("{}")
+  adAccountIds Json     @default("{}") @map("ad_account_ids")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  deal           Deal            @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  socialAccounts SocialAccount[]
+  calendarEntries CalendarEntry[]
+
+  @@map("dm_engagements")
+}
+
+model SocialAccount {
+  id           String   @id @default(uuid()) @db.Uuid
+  engagementId String   @map("engagement_id") @db.Uuid
+  platform     String
+  industry     String?
+  handle       String?
+  loginRef     String?  @map("login_ref")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  engagement DmEngagement @relation(fields: [engagementId], references: [id], onDelete: Cascade)
+
+  @@index([engagementId])
+  @@map("social_accounts")
+}
+
+model CalendarEntry {
+  id           String         @id @default(uuid()) @db.Uuid
+  engagementId String         @map("engagement_id") @db.Uuid
+  date         DateTime       @db.Date
+  platform     String
+  postType     String?        @map("post_type")
+  status       CalendarStatus @default(PLANNED)
+  creativeUrl  String?        @map("creative_url")
+  assignedToId String?        @map("assigned_to") @db.Uuid
+  createdAt    DateTime       @default(now()) @map("created_at")
+  updatedAt    DateTime       @updatedAt @map("updated_at")
+
+  engagement DmEngagement @relation(fields: [engagementId], references: [id], onDelete: Cascade)
+  assignedTo User?        @relation("CalendarAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+
+  @@index([engagementId])
+  @@index([date])
+  @@index([assignedToId])
+  @@map("calendar_entries")
+}
+
+model SowDoc {
+  id            String   @id @default(uuid()) @db.Uuid
+  dealId        String   @map("deal_id") @db.Uuid
+  version       Int      @default(1)
+  fileUrl       String   @map("file_url")
+  amount        Decimal? @db.Decimal(14, 2)
+  generatedById String?  @map("generated_by") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  deal        Deal  @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  generatedBy User? @relation("SowGeneratedBy", fields: [generatedById], references: [id], onDelete: SetNull)
+
+  @@index([dealId])
+  @@map("sow_docs")
+}
+
+/// Polymorphic reminder. `entityType` + `entityId` point at a lead / followup /
+/// calendar_entry / project. The daily worker also queries leads.nextActionDate directly.
+model Reminder {
+  id           String             @id @default(uuid()) @db.Uuid
+  entityType   ReminderEntityType @map("entity_type")
+  entityId     String             @map("entity_id") @db.Uuid
+  dueDate      DateTime           @map("due_date") @db.Date
+  status       ReminderStatus     @default(PENDING)
+  assignedToId String?            @map("assigned_to") @db.Uuid
+  createdAt    DateTime           @default(now()) @map("created_at")
+  updatedAt    DateTime           @updatedAt @map("updated_at")
+
+  assignedTo User? @relation("ReminderAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+
+  @@index([status, dueDate])
+  @@index([assignedToId])
+  @@map("reminders")
+}
+
+/// Powers the in-app bell.
+model Notification {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  title     String
+  body      String?
+  link      String?
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, read])
+  @@map("notifications")
+}

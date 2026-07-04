@@ -1,0 +1,308 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { apiClient } from '@/lib/api-client';
+import {
+  LEAD_STATUSES,
+  STATUS_COLOR,
+  TEMP_COLOR,
+  type Lead,
+  type LeadStatus,
+} from '@/lib/types';
+
+function fmtDate(d?: string | null): string {
+  if (!d) return '—';
+  return new Date(d).toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+const EMPTY_FORM = {
+  name: '',
+  track: 'TECH',
+  temperature: 'WARM',
+  contactPhone: '',
+  contactEmail: '',
+  source: '',
+  nextActionDate: '',
+  requirementNote: '',
+};
+
+export default function LeadsPage() {
+  const router = useRouter();
+  const [leads, setLeads] = useState<Lead[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<LeadStatus | 'ALL'>('ALL');
+  const [search, setSearch] = useState('');
+  const [modalOpen, setModalOpen] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const params = new URLSearchParams();
+      if (status !== 'ALL') params.set('status', status);
+      if (search.trim()) params.set('search', search.trim());
+      const qs = params.toString();
+      setLeads(await apiClient<Lead[]>(`/leads${qs ? `?${qs}` : ''}`));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to load leads');
+    } finally {
+      setLoading(false);
+    }
+  }, [status, search]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  return (
+    <div className="px-8 py-8">
+      <div className="mb-6 flex items-center justify-between">
+        <div>
+          <h1 className="font-display text-3xl font-semibold tracking-tight text-ink">Leads</h1>
+          <p className="text-sm text-ink-soft">{leads.length} shown</p>
+        </div>
+        <div className="flex gap-2">
+          <Link
+            href="/leads/board"
+            className="rounded-lg border border-line px-3 py-2 text-sm text-ink-soft transition-colors hover:bg-surface-sunken"
+          >
+            Board view
+          </Link>
+          <button
+            onClick={() => setModalOpen(true)}
+            className="rounded-lg bg-rust px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-rust-dark"
+          >
+            + New Lead
+          </button>
+        </div>
+      </div>
+
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        {(['ALL', ...LEAD_STATUSES] as const).map((s) => (
+          <button
+            key={s}
+            onClick={() => setStatus(s)}
+            className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+              status === s
+                ? 'bg-ink text-paper'
+                : 'bg-surface-sunken text-ink-soft hover:bg-line'
+            }`}
+          >
+            {s === 'ALL' ? 'All' : s.replace('_', ' ')}
+          </button>
+        ))}
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search name / email / phone"
+          className="input ml-auto w-64 !py-1.5"
+        />
+      </div>
+
+      {error && (
+        <div className="mb-4 rounded-lg bg-brick-bg px-4 py-3 text-sm text-brick">
+          {error}
+        </div>
+      )}
+
+      <div className="overflow-hidden rounded-xl border border-line bg-surface">
+        <table className="w-full text-sm">
+          <thead className="bg-surface-sunken text-left text-xs uppercase tracking-wide text-ink-soft">
+            <tr>
+              <th className="px-4 py-3">Name</th>
+              <th className="px-4 py-3">Track</th>
+              <th className="px-4 py-3">Status</th>
+              <th className="px-4 py-3">Temp</th>
+              <th className="px-4 py-3">Owner</th>
+              <th className="px-4 py-3">Next action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {loading ? (
+              <tr>
+                <td colSpan={6} className="px-4 py-10 text-center text-ink-faint">
+                  Loading…
+                </td>
+              </tr>
+            ) : leads.length === 0 ? (
+              <tr>
+                <td colSpan={6} className="px-4 py-10 text-center text-ink-faint">
+                  No leads yet.
+                </td>
+              </tr>
+            ) : (
+              leads.map((lead) => (
+                <tr
+                  key={lead.id}
+                  onClick={() => router.push(`/leads/${lead.id}`)}
+                  className="cursor-pointer border-t border-line transition-colors hover:bg-surface-sunken/60"
+                >
+                  <td className="px-4 py-3 font-medium text-ink">{lead.name}</td>
+                  <td className="px-4 py-3 text-ink-soft">
+                    {lead.track === 'TECH' ? 'Tech' : 'Digital Mktg'}
+                  </td>
+                  <td className="px-4 py-3">
+                    <span className={`pill ${STATUS_COLOR[lead.status]}`}>
+                      {lead.status.replace('_', ' ')}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3">
+                    <span className={`pill ${TEMP_COLOR[lead.temperature]}`}>
+                      {lead.temperature}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 text-ink-soft">
+                    {lead.owner?.fullName ?? '—'}
+                  </td>
+                  <td className="px-4 py-3 font-mono text-xs text-ink-soft">
+                    {fmtDate(lead.nextActionDate)}
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {modalOpen && (
+        <NewLeadModal
+          onClose={() => setModalOpen(false)}
+          onCreated={() => {
+            setModalOpen(false);
+            void load();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function NewLeadModal({
+  onClose,
+  onCreated,
+}: {
+  onClose: () => void;
+  onCreated: () => void;
+}) {
+  const [form, setForm] = useState({ ...EMPTY_FORM });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const set = (field: keyof typeof EMPTY_FORM) => (e: { target: { value: string } }) =>
+    setForm((f) => ({ ...f, [field]: e.target.value }));
+
+  async function save() {
+    setSaving(true);
+    setError(null);
+    try {
+      const payload: Record<string, string> = { name: form.name, track: form.track };
+      for (const k of [
+        'temperature',
+        'contactPhone',
+        'contactEmail',
+        'source',
+        'nextActionDate',
+        'requirementNote',
+      ] as const) {
+        if (form[k].trim()) payload[k] = form[k].trim();
+      }
+      await apiClient('/leads', { method: 'POST', body: JSON.stringify(payload) });
+      onCreated();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to create lead');
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 px-4">
+      <div className="w-full max-w-lg rounded-xl bg-surface p-6 shadow-xl">
+        <h2 className="mb-4 font-display text-lg font-semibold text-ink">New Lead</h2>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Name *" className="col-span-2">
+            <input className="input" value={form.name} onChange={set('name')} />
+          </Field>
+          <Field label="Track *">
+            <select className="input" value={form.track} onChange={set('track')}>
+              <option value="TECH">Tech</option>
+              <option value="DIGITAL_MARKETING">Digital Marketing</option>
+            </select>
+          </Field>
+          <Field label="Temperature">
+            <select className="input" value={form.temperature} onChange={set('temperature')}>
+              <option value="HOT">Hot</option>
+              <option value="WARM">Warm</option>
+              <option value="COLD">Cold</option>
+            </select>
+          </Field>
+          <Field label="Phone">
+            <input className="input" value={form.contactPhone} onChange={set('contactPhone')} />
+          </Field>
+          <Field label="Email">
+            <input className="input" value={form.contactEmail} onChange={set('contactEmail')} />
+          </Field>
+          <Field label="Source">
+            <input className="input" value={form.source} onChange={set('source')} />
+          </Field>
+          <Field label="Next action date">
+            <input
+              type="date"
+              className="input"
+              value={form.nextActionDate}
+              onChange={set('nextActionDate')}
+            />
+          </Field>
+          <Field label="Requirement note" className="col-span-2">
+            <textarea
+              className="input"
+              rows={3}
+              value={form.requirementNote}
+              onChange={set('requirementNote')}
+            />
+          </Field>
+        </div>
+
+        {error && <p className="mt-3 text-sm text-brick">{error}</p>}
+
+        <div className="mt-5 flex justify-end gap-2">
+          <button
+            onClick={onClose}
+            className="rounded-lg px-3 py-2 text-sm text-ink-soft hover:bg-surface-sunken"
+          >
+            Cancel
+          </button>
+          <button
+            disabled={saving || !form.name.trim()}
+            onClick={save}
+            className="rounded-lg bg-rust px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-rust-dark disabled:opacity-60"
+          >
+            {saving ? 'Saving…' : 'Create'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Field({
+  label,
+  className,
+  children,
+}: {
+  label: string;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <label className={`block text-sm ${className ?? ''}`}>
+      <span className="mb-1 block font-medium text-ink">{label}</span>
+      {children}
+    </label>
+  );
+}

@@ -1,0 +1,72 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { apiClient } from '@/lib/api-client';
+import type { Client } from '@/lib/types';
+
+export default function ClientsPage() {
+  const router = useRouter();
+  const [clients, setClients] = useState<Client[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    apiClient<Client[]>('/clients')
+      .then(setClients)
+      .catch((e) => setError(e instanceof Error ? e.message : 'Failed to load clients'))
+      .finally(() => setLoading(false));
+  }, []);
+
+  return (
+    <div className="px-8 py-8">
+      <h1 className="font-display text-3xl font-semibold tracking-tight text-ink">Clients</h1>
+      <p className="mt-1 text-sm text-ink-soft">{clients.length} clients</p>
+
+      {error && <p className="mt-4 text-sm text-brick">{error}</p>}
+
+      <div className="mt-6 overflow-hidden rounded-xl border border-line bg-surface">
+        <table className="w-full text-sm">
+          <thead className="bg-surface-sunken text-left text-xs uppercase tracking-wide text-ink-soft">
+            <tr>
+              <th className="px-4 py-3">Company</th>
+              <th className="px-4 py-3">Industry</th>
+              <th className="px-4 py-3">Contact</th>
+              <th className="px-4 py-3">Deals</th>
+              <th className="px-4 py-3">From lead</th>
+            </tr>
+          </thead>
+          <tbody>
+            {loading ? (
+              <tr>
+                <td colSpan={5} className="px-4 py-10 text-center text-ink-faint">
+                  Loading…
+                </td>
+              </tr>
+            ) : clients.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="px-4 py-10 text-center text-ink-faint">
+                  No clients yet. Convert a positive lead to create one.
+                </td>
+              </tr>
+            ) : (
+              clients.map((c) => (
+                <tr
+                  key={c.id}
+                  onClick={() => router.push(`/clients/${c.id}`)}
+                  className="cursor-pointer border-t border-line transition-colors hover:bg-surface-sunken/60"
+                >
+                  <td className="px-4 py-3 font-medium text-ink">{c.companyName}</td>
+                  <td className="px-4 py-3 text-ink-soft">{c.industry ?? '—'}</td>
+                  <td className="px-4 py-3 text-ink-soft">{c.pocName ?? '—'}</td>
+                  <td className="px-4 py-3 text-ink-soft">{c._count?.deals ?? 0}</td>
+                  <td className="px-4 py-3 text-ink-faint">{c.lead?.name ?? '—'}</td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}

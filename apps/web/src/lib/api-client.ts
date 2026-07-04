@@ -1,0 +1,63 @@
+'use client';
+
+import { createClient } from './supabase/client';
+
+/** Browser fetch to the NestJS API, attaching the Supabase access token. */
+export async function apiClient<T>(path: string, init?: RequestInit): Promise<T> {
+  const supabase = createClient();
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+
+  const res = await fetch(`/api${path}`, {
+    ...init,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(session?.access_token
+        ? { Authorization: `Bearer ${session.access_token}` }
+        : {}),
+      ...(init?.headers ?? {}),
+    },
+  });
+
+  if (!res.ok) {
+    let message = res.statusText;
+    try {
+      const body = await res.json();
+      message = body.message ?? message;
+    } catch {
+      /* ignore */
+    }
+    throw new Error(Array.isArray(message) ? message.join(', ') : message);
+  }
+  if (res.status === 204) return undefined as T;
+  // Nest sends an empty body (not the literal `null`) for handlers that
+  // legitimately return null — e.g. "no engagement started for this deal yet".
+  const text = await res.text();
+  return (text ? JSON.parse(text) : null) as T;
+}
+
+/** Fetch a file from the API (with auth) and trigger a browser download. */
+export async function apiDownload(path: string, filename: string): Promise<void> {
+  const supabase = createClient();
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+
+  const res = await fetch(`/api${path}`, {
+    headers: session?.access_token
+      ? { Authorization: `Bearer ${session.access_token}` }
+      : {},
+  });
+  if (!res.ok) throw new Error(`Download failed (${res.status})`);
+
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
