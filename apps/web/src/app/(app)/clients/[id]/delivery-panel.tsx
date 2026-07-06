@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { apiClient } from '@/lib/api-client';
 import {
+  DELIVERY_STATUSES,
   DM_SERVICES,
   type Deal,
   type DmEngagement,
@@ -99,7 +100,7 @@ function TechPanel({ deal }: { deal: Deal }) {
           value={tp.status}
           onChange={(e) => patch({ status: e.target.value })}
         >
-          {['planned', 'in_progress', 'in_review', 'delivered', 'on_hold'].map((s) => (
+          {DELIVERY_STATUSES.map((s) => (
             <option key={s} value={s}>
               {s.replace('_', ' ')}
             </option>
@@ -239,8 +240,32 @@ function DmPanel({ deal }: { deal: Deal }) {
       </div>
     );
 
+  async function changeStatus(status: string) {
+    if (!eng) return;
+    const updated = await apiClient<DmEngagement>(`/dm-engagements/${eng.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    });
+    setEng(updated);
+  }
+
   return (
     <div className="space-y-3">
+      <div className="flex items-center gap-2">
+        <label className="text-xs text-ink-soft">Status</label>
+        <select
+          className="input !w-40 !py-1 text-xs"
+          value={eng.status}
+          onChange={(e) => changeStatus(e.target.value)}
+        >
+          {DELIVERY_STATUSES.map((s) => (
+            <option key={s} value={s}>
+              {s.replace('_', ' ')}
+            </option>
+          ))}
+        </select>
+      </div>
+
       <div>
         <label className="mb-1 block text-xs text-ink-soft">Services</label>
         <div className="flex flex-wrap gap-1.5">

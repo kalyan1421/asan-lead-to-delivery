@@ -1,7 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { Deal } from '@prisma/client';
+import { Deal, ProjectMember, ProjectRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import {
+  AssignTeamMemberDto,
   CreateDealDto,
   DealStatusDto,
   QuotationStatusDto,
@@ -78,6 +79,37 @@ export class DealsService {
     await this.ensureExists(id);
     await this.prisma.deal.delete({ where: { id } });
     return { id };
+  }
+
+  /** The 4 role slots are fixed — every deal has the same set, only who fills them differs. */
+  async getTeam(dealId: string): Promise<ProjectMember[]> {
+    await this.ensureExists(dealId);
+    return this.prisma.projectMember.findMany({
+      where: { dealId },
+      include: { user: { select: { id: true, fullName: true } } },
+    });
+  }
+
+  async assignTeamMember(
+    dealId: string,
+    role: ProjectRole,
+    dto: AssignTeamMemberDto,
+  ): Promise<ProjectMember> {
+    await this.ensureExists(dealId);
+    const user = await this.prisma.user.findUnique({ where: { id: dto.userId } });
+    if (!user) throw new NotFoundException('User not found');
+    return this.prisma.projectMember.upsert({
+      where: { dealId_role: { dealId, role } },
+      update: { userId: dto.userId },
+      create: { dealId, role, userId: dto.userId },
+      include: { user: { select: { id: true, fullName: true } } },
+    });
+  }
+
+  async unassignTeamMember(dealId: string, role: ProjectRole): Promise<{ dealId: string; role: ProjectRole }> {
+    await this.ensureExists(dealId);
+    await this.prisma.projectMember.deleteMany({ where: { dealId, role } });
+    return { dealId, role };
   }
 
   private async ensureExists(id: string): Promise<void> {

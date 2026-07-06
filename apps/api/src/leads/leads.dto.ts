@@ -114,6 +114,14 @@ export class AssignLeadDto {
   ownerId!: string;
 }
 
+export class ImportLeadsResult {
+  @ApiProperty()
+  imported!: number;
+
+  @ApiProperty({ type: [Object] })
+  failed!: { row: number; error: string }[];
+}
+
 export class ListLeadsQuery {
   @ApiPropertyOptional({ enum: LeadStatus })
   @IsOptional()

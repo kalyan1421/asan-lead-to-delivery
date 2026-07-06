@@ -3,7 +3,11 @@ import { LeadStatus, Prisma, UserRole } from '@prisma/client';
 import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
 import { AuthUser } from '../auth/auth.types';
+import { PIPELINE_ORDER } from '../leads/leads.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { DateRangeQuery } from './reports.dto';
+
+const FUNNEL_STAGES: LeadStatus[] = PIPELINE_ORDER.filter((s) => s !== LeadStatus.LOST);
 
 function scopeWhere(user: AuthUser): Prisma.LeadWhereInput {
   if (user.role === UserRole.ADMIN || user.role === UserRole.LEAD_MANAGER) return {};
@@ -85,6 +89,68 @@ export class ReportsService {
       byTrack,
       bySource,
       series,
+    };
+  }
+
+  /** Leads created per day (role-scoped) — sparse, frontend fills zero-count days. */
+  async leadsHeatmap(user: AuthUser, q: DateRangeQuery): Promise<{ date: string; count: number }[]> {
+    const scope = scopeWhere(user);
+    const from = q.from ? new Date(`${q.from}T00:00:00.000Z`) : new Date(Date.now() - 364 * 86400000);
+    const to = q.to ? new Date(`${q.to}T23:59:59.999Z`) : new Date();
+    const ownerFilter = scope.ownerId
+      ? Prisma.sql`AND owner_id = ${scope.ownerId}::uuid`
+      : Prisma.empty;
+
+    const rows = await this.prisma.$queryRaw<{ day: Date; count: bigint }[]>`
+      SELECT date_trunc('day', created_at AT TIME ZONE 'UTC')::date AS day, COUNT(*) AS count
+      FROM leads
+      WHERE created_at >= ${from} AND created_at <= ${to} ${ownerFilter}
+      GROUP BY day
+      ORDER BY day
+    `;
+
+    return rows.map((r) => ({ date: r.day.toISOString().slice(0, 10), count: Number(r.count) }));
+  }
+
+  /**
+   * Stage-to-stage conversion funnel from LeadStatusHistory (role-scoped).
+   * Counts distinct leads reaching each stage — `distinct` on leadId+toStatus
+   * (not a plain groupBy count) so a lead bouncing between statuses more than
+   * once isn't double-counted.
+   */
+  async leadsFunnel(user: AuthUser, q: DateRangeQuery) {
+    const scope = scopeWhere(user);
+    const changedAt: Prisma.DateTimeFilter = {};
+    if (q.from) changedAt.gte = new Date(`${q.from}T00:00:00.000Z`);
+    if (q.to) changedAt.lte = new Date(`${q.to}T23:59:59.999Z`);
+
+    const rows = await this.prisma.leadStatusHistory.findMany({
+      where: {
+        ...(q.from || q.to ? { changedAt } : {}),
+        lead: scope,
+        toStatus: { in: [...FUNNEL_STAGES, LeadStatus.LOST] },
+      },
+      distinct: ['leadId', 'toStatus'],
+      select: { toStatus: true },
+    });
+
+    const counts: Record<string, number> = {};
+    for (const s of [...FUNNEL_STAGES, LeadStatus.LOST]) counts[s] = 0;
+    for (const r of rows) counts[r.toStatus] += 1;
+
+    const stages = FUNNEL_STAGES.map((stage, i) => {
+      const count = counts[stage];
+      const prevCount = i > 0 ? counts[FUNNEL_STAGES[i - 1]] : count;
+      const conversionFromPrev =
+        i === 0 ? 100 : prevCount > 0 ? Math.round((count / prevCount) * 1000) / 10 : 0;
+      return { stage, count, conversionFromPrev };
+    });
+
+    return {
+      stages,
+      lostCount: counts[LeadStatus.LOST],
+      from: q.from ?? null,
+      to: q.to ?? null,
     };
   }
 

@@ -20,11 +20,11 @@ export const NAV: NavItem[] = [
   { label: 'Dashboard', href: '/dashboard', roles: ['ADMIN', 'LEAD_MANAGER', 'AD_MANAGER', 'SOCIAL_HANDLER', 'CREATIVE'], phase: 0 },
   { label: 'Leads', href: '/leads', roles: ['ADMIN', 'LEAD_MANAGER', 'AD_MANAGER', 'SOCIAL_HANDLER'], phase: 1 },
   { label: 'Clients', href: '/clients', roles: ['ADMIN', 'LEAD_MANAGER'], phase: 2 },
-  { label: 'Deals', href: '/deals', roles: ['ADMIN', 'LEAD_MANAGER'], phase: 2 },
   { label: 'Delivery', href: '/delivery', roles: ['ADMIN', 'LEAD_MANAGER', 'AD_MANAGER', 'SOCIAL_HANDLER'], phase: 3 },
   { label: 'Calendar', href: '/calendar', roles: ['ADMIN', 'SOCIAL_HANDLER', 'CREATIVE'], phase: 3 },
   { label: 'Reports', href: '/reports', roles: ['ADMIN', 'LEAD_MANAGER', 'AD_MANAGER', 'SOCIAL_HANDLER'], phase: 1 },
   { label: 'Team', href: '/team', roles: ['ADMIN'], phase: 0 },
+  { label: 'Packages', href: '/packages', roles: ['ADMIN'], phase: 0 },
   { label: 'My Portal', href: '/portal', roles: ['CLIENT'], phase: 4 },
 ];
 

@@ -79,6 +79,7 @@ export class DmService {
     if (dto.services !== undefined) data.services = asJson(dto.services);
     if (dto.budgets !== undefined) data.budgets = asJson(dto.budgets);
     if (dto.adAccountIds !== undefined) data.adAccountIds = asJson(dto.adAccountIds);
+    if (dto.status !== undefined) data.status = dto.status;
     return this.prisma.dmEngagement.update({ where: { id }, data });
   }
 

@@ -105,12 +105,14 @@ model User {
 
   client              Client?         @relation("ClientUsers", fields: [clientId], references: [id], onDelete: SetNull)
   ownedLeads          Lead[]          @relation("LeadOwner")
+  leadStatusChanges   LeadStatusHistory[] @relation("LeadStatusChangedBy")
   ownedDeals          Deal[]          @relation("DealOwner")
   loggedFollowups     Followup[]      @relation("FollowupLoggedBy")
   assignedCalendar    CalendarEntry[] @relation("CalendarAssignee")
   assignedReminders   Reminder[]      @relation("ReminderAssignee")
   generatedSowDocs    SowDoc[]        @relation("SowGeneratedBy")
   notifications       Notification[]
+  projectMemberships  ProjectMember[] @relation("ProjectTeamMember")
 
   @@index([role])
   @@index([clientId])
@@ -133,14 +135,34 @@ model Lead {
   createdAt      DateTime        @default(now()) @map("created_at")
   updatedAt      DateTime        @updatedAt @map("updated_at")
 
-  owner     User?      @relation("LeadOwner", fields: [ownerId], references: [id], onDelete: SetNull)
-  followups Followup[]
-  client    Client?
+  owner         User?               @relation("LeadOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  followups     Followup[]
+  client        Client?
+  statusHistory LeadStatusHistory[]
 
   @@index([status])
   @@index([ownerId])
   @@index([nextActionDate])
   @@map("leads")
+}
+
+/// Append-only log of every Lead.status transition. Written at the three
+/// known write points (LeadsService.create/changeStatus, ClientsService.convert).
+/// fromStatus is null for the initial NEW row created on lead creation.
+model LeadStatusHistory {
+  id          String      @id @default(uuid()) @db.Uuid
+  leadId      String      @map("lead_id") @db.Uuid
+  fromStatus  LeadStatus? @map("from_status")
+  toStatus    LeadStatus  @map("to_status")
+  changedById String?     @map("changed_by") @db.Uuid
+  changedAt   DateTime    @default(now()) @map("changed_at")
+
+  lead      Lead  @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  changedBy User? @relation("LeadStatusChangedBy", fields: [changedById], references: [id], onDelete: SetNull)
+
+  @@index([leadId])
+  @@index([toStatus, changedAt])
+  @@map("lead_status_history")
 }
 
 /// Append-only timeline. `nextActionDate` on the latest follow-up drives reminders (TDD §6.1).
@@ -207,6 +229,7 @@ model Deal {
   techProject   TechProject?
   dmEngagement  DmEngagement?
   sowDocs       SowDoc[]
+  team          ProjectMember[]
 
   @@index([clientId])
   @@index([status])
@@ -233,6 +256,7 @@ model DmEngagement {
   services     Json     @default("{}") // flags: meta_ads, google_ads, gmb, pmax, youtube_ads, whatsapp_sms, social_handling, seo, geo, aeo, creatives_shoots
   budgets      Json     @default("{}")
   adAccountIds Json     @default("{}") @map("ad_account_ids")
+  status       String   @default("planned") // same vocabulary as TechProject.status
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
@@ -331,4 +355,45 @@ model Notification {
 
   @@index([userId, read])
   @@map("notifications")
+}
+
+/// Admin-managed pricing tiers (replaces the old hardcoded DM package list).
+/// `key` is referenced as free text on Deal.package — not an FK, so historical
+/// deals keep their tier name even if the Package row is later deactivated.
+model Package {
+  id            String   @id @default(uuid()) @db.Uuid
+  key           String   @unique
+  label         String
+  monthlyAmount Decimal  @map("monthly_amount") @db.Decimal(14, 2)
+  tagline       String?
+  services      Json     @default("[]") // array of DM_SERVICES keys
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@map("packages")
+}
+
+enum ProjectRole {
+  LEAD_MANAGER
+  AD_MANAGER
+  CREATIVE
+  SEO
+}
+
+/// One person per role slot per deal — the fixed 4-role team assigned to a
+/// client engagement (TDD-adjacent addition; the 4 roles are constant across
+/// every project, only the assigned people differ).
+model ProjectMember {
+  id        String      @id @default(uuid()) @db.Uuid
+  dealId    String      @map("deal_id") @db.Uuid
+  userId    String      @map("user_id") @db.Uuid
+  role      ProjectRole
+  createdAt DateTime    @default(now()) @map("created_at")
+
+  deal Deal @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  user User @relation("ProjectTeamMember", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([dealId, role])
+  @@map("project_members")
 }

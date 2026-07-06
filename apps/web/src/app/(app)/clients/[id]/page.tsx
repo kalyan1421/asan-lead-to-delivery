@@ -8,21 +8,27 @@ import {
   CALENDAR_STATUS_COLOR,
   CALENDAR_STATUSES,
   DEAL_STATUSES,
-  DM_PACKAGES,
   DM_SERVICES,
   gstBreakdown,
   inr,
+  PROJECT_ROLE_LABEL,
+  PROJECT_ROLES,
   QUOTATION_STATUSES,
   type CalendarEntry,
   type Client,
   type Deal,
   type DealStatus,
   type DmEngagement,
+  type Package,
+  type ProjectMember,
+  type ProjectRole,
   type QuotationStatus,
   type SowDoc,
+  type TeamMember,
   type TechProject,
 } from '@/lib/types';
 import { Modal } from '@/components/modal';
+import { ContactActions } from '@/components/contact-actions';
 import { DeliveryPanel } from './delivery-panel';
 
 type ClientTab = 'overview' | 'delivery' | 'calendar' | 'reports';
@@ -100,6 +106,11 @@ function ClientDetail() {
             {client.industry ?? 'No industry'} · {client.pocName ?? 'No contact'}
             {client.pocEmail ? ` · ${client.pocEmail}` : ''}
           </p>
+          {(client.pocPhone || client.pocEmail) && (
+            <div className="mt-2">
+              <ContactActions phone={client.pocPhone} email={client.pocEmail} />
+            </div>
+          )}
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
           {client.driveUrl ? (
@@ -625,6 +636,7 @@ function DealCard({ deal }: { deal: Deal }) {
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showDelivery, setShowDelivery] = useState(false);
+  const [showTeam, setShowTeam] = useState(false);
 
   const loadSows = useCallback(async () => {
     try {
@@ -767,6 +779,90 @@ function DealCard({ deal }: { deal: Deal }) {
           </div>
         )}
       </div>
+
+      <div className="mt-4 border-t border-line pt-3">
+        <button
+          onClick={() => setShowTeam((v) => !v)}
+          className="text-xs font-semibold uppercase tracking-wide text-ink-faint hover:text-ink-soft"
+        >
+          {showTeam ? '▾' : '▸'} Team
+        </button>
+        {showTeam && (
+          <div className="mt-3">
+            <DealTeam dealId={deal.id} />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── Project team: fixed 4 role slots per deal ────────────────────────────
+function DealTeam({ dealId }: { dealId: string }) {
+  const [members, setMembers] = useState<ProjectMember[] | null>(null);
+  const [team, setTeam] = useState<TeamMember[]>([]);
+  const [err, setErr] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      setMembers(await apiClient<ProjectMember[]>(`/deals/${dealId}/team`));
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Failed to load team');
+    }
+  }, [dealId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  useEffect(() => {
+    apiClient<TeamMember[]>('/users')
+      .then(setTeam)
+      .catch(() => setTeam([]));
+  }, []);
+
+  async function assign(role: ProjectRole, userId: string) {
+    setErr(null);
+    try {
+      if (userId) {
+        await apiClient(`/deals/${dealId}/team/${role}`, {
+          method: 'PUT',
+          body: JSON.stringify({ userId }),
+        });
+      } else {
+        await apiClient(`/deals/${dealId}/team/${role}`, { method: 'DELETE' });
+      }
+      void load();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Failed to assign role');
+    }
+  }
+
+  if (!members) return <p className="text-xs text-ink-faint">Loading team…</p>;
+
+  return (
+    <div className="space-y-2">
+      {PROJECT_ROLES.map((role) => {
+        const member = members.find((m) => m.role === role);
+        return (
+          <label key={role} className="flex items-center justify-between gap-2 text-xs">
+            <span className="text-ink-soft">{PROJECT_ROLE_LABEL[role]}</span>
+            <select
+              className="input !w-40 !py-1 text-xs"
+              value={member?.user.id ?? ''}
+              onChange={(e) => void assign(role, e.target.value)}
+            >
+              <option value="">Unassigned</option>
+              {team.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.fullName}
+                </option>
+              ))}
+            </select>
+          </label>
+        );
+      })}
+      {err && <p className="text-xs text-brick">{err}</p>}
     </div>
   );
 }
@@ -784,12 +880,19 @@ function NewDealModal({
   const [title, setTitle] = useState('');
   const [sowAmount, setSowAmount] = useState('');
   const [packageKey, setPackageKey] = useState('');
+  const [packages, setPackages] = useState<Package[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    apiClient<Package[]>('/packages')
+      .then((ps) => setPackages(ps.filter((p) => p.active)))
+      .catch(() => setPackages([]));
+  }, []);
+
   function applyPackage(key: string) {
     setPackageKey(key);
-    const pkg = DM_PACKAGES.find((p) => p.key === key);
+    const pkg = packages.find((p) => p.key === key);
     if (pkg) {
       setTitle(`${pkg.label} Package`);
       setSowAmount(String(pkg.monthlyAmount));
@@ -800,7 +903,7 @@ function NewDealModal({
     setSaving(true);
     setError(null);
     try {
-      const pkg = DM_PACKAGES.find((p) => p.key === packageKey);
+      const pkg = packages.find((p) => p.key === packageKey);
       const pkgServices = pkg
         ? Object.fromEntries(pkg.services.map((s) => [s, true]))
         : undefined;
@@ -836,7 +939,7 @@ function NewDealModal({
     }
   }
 
-  const selectedPackage = DM_PACKAGES.find((p) => p.key === packageKey);
+  const selectedPackage = packages.find((p) => p.key === packageKey);
 
   return (
     <Modal onClose={onClose} className="w-full max-w-md rounded-xl bg-surface p-6 shadow-xl">
@@ -866,21 +969,17 @@ function NewDealModal({
                 onChange={(e) => applyPackage(e.target.value)}
               >
                 <option value="">Custom — no package</option>
-                {DM_PACKAGES.map((p) => (
+                {packages.map((p) => (
                   <option key={p.key} value={p.key}>
-                    {p.label} — ₹{p.monthlyAmount.toLocaleString('en-IN')}/mo
-                    {p.popular ? ' (Most popular)' : ''}
+                    {p.label} — {inr(p.monthlyAmount)}/mo
                   </option>
                 ))}
               </select>
               {selectedPackage && (
                 <span className="mt-1 block rounded-lg bg-surface-sunken p-2 text-xs text-ink-soft">
-                  {selectedPackage.tagline}. {inr(gstBreakdown(selectedPackage.monthlyAmount).total)}
+                  {selectedPackage.tagline}. {inr(gstBreakdown(Number(selectedPackage.monthlyAmount)).total)}
                   /mo incl. 18% GST. Enables:{' '}
                   {selectedPackage.services.map((s) => s.replace('_', ' ')).join(', ')}.
-                  {selectedPackage.unmodeled && (
-                    <> Not tracked in-app yet: {selectedPackage.unmodeled.join(', ')}.</>
-                  )}
                 </span>
               )}
             </label>

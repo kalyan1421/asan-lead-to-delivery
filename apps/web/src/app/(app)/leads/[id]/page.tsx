@@ -5,9 +5,8 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { apiClient } from '@/lib/api-client';
 import { Modal } from '@/components/modal';
+import { ContactActions } from '@/components/contact-actions';
 import {
-  DM_PACKAGES,
-  DM_PACKAGE_BY_KEY,
   DM_SERVICES,
   gstBreakdown,
   inr,
@@ -17,7 +16,7 @@ import {
   type FollowupChannel,
   type Lead,
   type LeadStatus,
-  type TeamMember,
+  type Package,
 } from '@/lib/types';
 
 const CHANNELS: FollowupChannel[] = ['CALL', 'MESSAGE', 'EMAIL', 'VISIT'];
@@ -40,8 +39,6 @@ export default function LeadDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [convertOpen, setConvertOpen] = useState(false);
   const [lostOpen, setLostOpen] = useState(false);
-  const [team, setTeam] = useState<TeamMember[] | null>(null);
-  const [assignError, setAssignError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -57,14 +54,6 @@ export default function LeadDetailPage() {
     void load();
   }, [load]);
 
-  useEffect(() => {
-    // Owner reassignment is ADMIN/LEAD_MANAGER only — GET /users is scoped the
-    // same way, so a 403 here just means "not allowed to reassign," not an error.
-    apiClient<TeamMember[]>('/users')
-      .then(setTeam)
-      .catch(() => setTeam(null));
-  }, []);
-
   async function changeStatus(status: LeadStatus, lostReason?: string) {
     if (!lead) return;
     await apiClient(`/leads/${lead.id}/status`, {
@@ -74,24 +63,13 @@ export default function LeadDetailPage() {
     void load();
   }
 
-  // Moving to LOST opens a reason prompt; every other status changes directly.
+  // Moving to LOST opens a reason prompt; CONVERTED opens the Convert-to-Client
+  // modal (converting must create the Client record, not just flip the status
+  // field) — every other status changes directly.
   function onStatusSelect(next: LeadStatus) {
     if (next === 'LOST') setLostOpen(true);
+    else if (next === 'CONVERTED') setConvertOpen(true);
     else void changeStatus(next);
-  }
-
-  async function reassign(ownerId: string) {
-    if (!lead) return;
-    setAssignError(null);
-    try {
-      await apiClient(`/leads/${lead.id}/assign`, {
-        method: 'PATCH',
-        body: JSON.stringify({ ownerId }),
-      });
-      void load();
-    } catch (e) {
-      setAssignError(e instanceof Error ? e.message : 'Failed to reassign owner');
-    }
   }
 
   if (loading) return <div className="px-8 py-8 text-ink-faint">Loading…</div>;
@@ -138,25 +116,6 @@ export default function LeadDetailPage() {
               View client →
             </Link>
           )}
-          {team && (
-            <label className="text-sm">
-              <span className="mb-1 block font-medium text-ink-soft">Owner</span>
-              <select
-                value={lead.ownerId ?? ''}
-                onChange={(e) => void reassign(e.target.value)}
-                className="input"
-              >
-                <option value="" disabled>
-                  Unassigned
-                </option>
-                {team.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.fullName}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
           <label className="text-sm">
             <span className="mb-1 block font-medium text-ink-soft">Move to</span>
             <select
@@ -173,8 +132,6 @@ export default function LeadDetailPage() {
           </label>
         </div>
       </div>
-      {assignError && <p className="mt-2 text-sm text-brick">{assignError}</p>}
-
       {convertOpen && (
         <ConvertModal
           lead={lead}
@@ -200,10 +157,14 @@ export default function LeadDetailPage() {
             <Row label="Phone" value={lead.contactPhone ?? '—'} />
             <Row label="Email" value={lead.contactEmail ?? '—'} />
             <Row label="Source" value={lead.source ?? '—'} />
-            <Row label="Owner" value={lead.owner?.fullName ?? '—'} />
             <Row label="Next action" value={fmt(lead.nextActionDate)} />
             <Row label="Created" value={fmt(lead.createdAt)} />
           </dl>
+          {(lead.contactPhone || lead.contactEmail) && (
+            <div className="mt-3">
+              <ContactActions phone={lead.contactPhone} email={lead.contactEmail} />
+            </div>
+          )}
           {lead.status === 'LOST' && lead.lostReason && (
             <div className="mt-4">
               <p className="mb-1 text-xs font-medium uppercase tracking-wide text-ink-faint">
@@ -256,17 +217,24 @@ function ConvertModal({
   const [title, setTitle] = useState(`${lead.name} — engagement`);
   const [amount, setAmount] = useState(''); // monthly, pre-GST base
   const [services, setServices] = useState<Record<string, boolean>>({});
+  const [packages, setPackages] = useState<Package[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = (f: keyof typeof form) => (e: { target: { value: string } }) =>
     setForm((s) => ({ ...s, [f]: e.target.value }));
+
+  useEffect(() => {
+    apiClient<Package[]>('/packages')
+      .then((ps) => setPackages(ps.filter((p) => p.active)))
+      .catch(() => setPackages([]));
+  }, []);
 
   // Picking a package fills the monthly amount and pre-checks its services;
   // both stay editable afterwards (fixed price + override).
   function selectPackage(key: string) {
     setPackageKey(key);
     if (key === 'CUSTOM') return;
-    const pkg = DM_PACKAGE_BY_KEY[key];
+    const pkg = packages.find((p) => p.key === key);
     if (pkg) {
       setAmount(String(pkg.monthlyAmount));
       setServices(Object.fromEntries(pkg.services.map((s) => [s, true])));
@@ -371,7 +339,7 @@ function ConvertModal({
               <div>
                 <span className="mb-1 block text-sm font-medium text-ink">Package</span>
                 <div className="grid grid-cols-2 gap-2">
-                  {DM_PACKAGES.map((p) => {
+                  {packages.map((p) => {
                     const active = packageKey === p.key;
                     return (
                       <button
@@ -384,14 +352,7 @@ function ConvertModal({
                             : 'border-line bg-surface hover:border-moss/40'
                         }`}
                       >
-                        <div className="flex items-center justify-between">
-                          <span className="text-sm font-semibold text-ink">{p.label}</span>
-                          {p.popular && (
-                            <span className="rounded bg-gold-bg px-1 text-[10px] font-medium text-gold">
-                              POPULAR
-                            </span>
-                          )}
-                        </div>
+                        <span className="text-sm font-semibold text-ink">{p.label}</span>
                         <div className="text-xs text-ink-soft">{inr(p.monthlyAmount)}/mo + GST</div>
                       </button>
                     );
@@ -438,14 +399,6 @@ function ConvertModal({
                     </label>
                   ))}
                 </div>
-                {packageKey &&
-                  packageKey !== 'CUSTOM' &&
-                  DM_PACKAGE_BY_KEY[packageKey]?.unmodeled && (
-                    <p className="mt-1.5 text-[11px] text-ink-faint">
-                      Also included (not tracked as services):{' '}
-                      {DM_PACKAGE_BY_KEY[packageKey].unmodeled!.join(', ')}
-                    </p>
-                  )}
               </div>
             )}
 

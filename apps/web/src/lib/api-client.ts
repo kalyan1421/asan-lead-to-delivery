@@ -37,6 +37,33 @@ export async function apiClient<T>(path: string, init?: RequestInit): Promise<T>
   return (text ? JSON.parse(text) : null) as T;
 }
 
+/** POST a FormData body (e.g. file upload) — no Content-Type override, so the
+ * browser sets the multipart boundary itself. */
+export async function apiUpload<T>(path: string, formData: FormData): Promise<T> {
+  const supabase = createClient();
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+
+  const res = await fetch(`/api${path}`, {
+    method: 'POST',
+    headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {},
+    body: formData,
+  });
+
+  if (!res.ok) {
+    let message = res.statusText;
+    try {
+      const body = await res.json();
+      message = body.message ?? message;
+    } catch {
+      /* ignore */
+    }
+    throw new Error(Array.isArray(message) ? message.join(', ') : message);
+  }
+  return res.json();
+}
+
 /** Fetch a file from the API (with auth) and trigger a browser download. */
 export async function apiDownload(path: string, filename: string): Promise<void> {
   const supabase = createClient();

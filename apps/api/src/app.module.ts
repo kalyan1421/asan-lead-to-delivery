@@ -18,6 +18,7 @@ import { TechModule } from './delivery-tech/tech.module';
 import { DmModule } from './delivery-dm/dm.module';
 import { CalendarModule } from './calendar/calendar.module';
 import { PortalModule } from './portal/portal.module';
+import { PackagesModule } from './packages/packages.module';
 
 @Module({
   imports: [
@@ -42,6 +43,7 @@ import { PortalModule } from './portal/portal.module';
     DmModule,
     CalendarModule,
     PortalModule,
+    PackagesModule,
   ],
 })
 export class AppModule {}

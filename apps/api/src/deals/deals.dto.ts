@@ -83,3 +83,9 @@ export class DealStatusDto {
   @IsEnum(DealStatus)
   status!: DealStatus;
 }
+
+export class AssignTeamMemberDto {
+  @ApiProperty()
+  @IsUUID()
+  userId!: string;
+}

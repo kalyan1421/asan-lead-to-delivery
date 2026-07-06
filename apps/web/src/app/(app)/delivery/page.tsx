@@ -1,14 +1,15 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { apiClient } from '@/lib/api-client';
-import { DM_SERVICES, type DmEngagement, type TechProject } from '@/lib/types';
+import { DELIVERY_STATUSES, DM_SERVICES, type DmEngagement, type TechProject } from '@/lib/types';
 
 export default function DeliveryPage() {
   const [tech, setTech] = useState<TechProject[]>([]);
   const [dm, setDm] = useState<DmEngagement[]>([]);
   const [loading, setLoading] = useState(true);
+  const [statusFilter, setStatusFilter] = useState<string>('ALL');
 
   useEffect(() => {
     // Fetch each independently — a role may only see one kind of delivery.
@@ -22,10 +23,35 @@ export default function DeliveryPage() {
     });
   }, []);
 
+  const filteredTech = useMemo(
+    () => (statusFilter === 'ALL' ? tech : tech.filter((tp) => tp.status === statusFilter)),
+    [tech, statusFilter],
+  );
+  const filteredDm = useMemo(
+    () => (statusFilter === 'ALL' ? dm : dm.filter((e) => e.status === statusFilter)),
+    [dm, statusFilter],
+  );
+
   return (
     <div className="px-8 py-8">
-      <h1 className="font-display text-3xl font-semibold tracking-tight text-ink">Delivery</h1>
-      <p className="mt-1 text-sm text-ink-soft">Active tech projects and DM engagements.</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="font-display text-3xl font-semibold tracking-tight text-ink">Delivery</h1>
+          <p className="mt-1 text-sm text-ink-soft">Active tech projects and DM engagements.</p>
+        </div>
+        <select
+          className="input !w-auto !py-1.5 text-xs"
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+        >
+          <option value="ALL">All statuses</option>
+          {DELIVERY_STATUSES.map((s) => (
+            <option key={s} value={s}>
+              {s.replace('_', ' ')}
+            </option>
+          ))}
+        </select>
+      </div>
 
       {loading ? (
         <p className="mt-6 text-ink-faint">Loading…</p>
@@ -33,13 +59,13 @@ export default function DeliveryPage() {
         <div className="mt-6 space-y-8">
           <section>
             <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-faint">
-              Tech projects ({tech.length})
+              Tech projects ({filteredTech.length})
             </h2>
-            {tech.length === 0 ? (
+            {filteredTech.length === 0 ? (
               <p className="text-sm text-ink-faint">None.</p>
             ) : (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {tech.map((tp) => {
+                {filteredTech.map((tp) => {
                   const done = (tp.milestones ?? []).filter((m) => m.done).length;
                   const total = (tp.milestones ?? []).length;
                   return (
@@ -78,13 +104,13 @@ export default function DeliveryPage() {
 
           <section>
             <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-faint">
-              DM engagements ({dm.length})
+              DM engagements ({filteredDm.length})
             </h2>
-            {dm.length === 0 ? (
+            {filteredDm.length === 0 ? (
               <p className="text-sm text-ink-faint">None.</p>
             ) : (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {dm.map((e) => {
+                {filteredDm.map((e) => {
                   const active = DM_SERVICES.filter((s) => e.services?.[s.key]);
                   return (
                     <div key={e.id} className="rounded-xl border border-line bg-surface p-4">
@@ -101,6 +127,11 @@ export default function DeliveryPage() {
                         >
                           Calendar →
                         </Link>
+                      </div>
+                      <div className="mt-2 flex items-center gap-2">
+                        <span className="rounded bg-surface-sunken px-1.5 py-0.5 text-xs text-ink-soft">
+                          {e.status.replace('_', ' ')}
+                        </span>
                       </div>
                       <div className="mt-2 flex flex-wrap gap-1">
                         {active.slice(0, 5).map((s) => (

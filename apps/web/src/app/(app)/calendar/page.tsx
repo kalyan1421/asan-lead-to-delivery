@@ -1,7 +1,7 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { apiClient } from '@/lib/api-client';
 import {
   CALENDAR_STATUS_COLOR,
@@ -22,14 +22,43 @@ export default function CalendarPage() {
 
 function CalendarBoard() {
   const params = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
   const engagementFilter = params.get('engagementId') ?? '';
   const clientFilter = params.get('clientId') ?? '';
 
   const [entries, setEntries] = useState<CalendarEntry[]>([]);
   const [engagements, setEngagements] = useState<DmEngagement[]>([]);
+  const [allEngagements, setAllEngagements] = useState<DmEngagement[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [dateRange, setDateRange] = useState<DateRange>({});
+
+  // Unfiltered, fetched once — the client dropdown options must not shrink to
+  // just the currently-selected client once a filter is applied.
+  useEffect(() => {
+    apiClient<DmEngagement[]>('/dm-engagements')
+      .then(setAllEngagements)
+      .catch(() => setAllEngagements([]));
+  }, []);
+
+  const clientOptions = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const e of allEngagements) {
+      const c = e.deal?.client;
+      if (c?.id && c.companyName && !seen.has(c.id)) seen.set(c.id, c.companyName);
+    }
+    return Array.from(seen, ([id, companyName]) => ({ id, companyName }));
+  }, [allEngagements]);
+
+  function setClientFilter(clientId: string) {
+    const sp = new URLSearchParams(params.toString());
+    if (clientId) sp.set('clientId', clientId);
+    else sp.delete('clientId');
+    sp.delete('engagementId'); // switching client invalidates any single-engagement filter
+    const qs = sp.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  }
 
   const load = useCallback(async () => {
     try {
@@ -80,10 +109,25 @@ function CalendarBoard() {
       </div>
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
+        <select
+          className="input !w-auto !py-1.5 text-xs"
+          value={clientFilter}
+          onChange={(e) => setClientFilter(e.target.value)}
+        >
+          <option value="">All clients</option>
+          {clientOptions.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.companyName}
+            </option>
+          ))}
+        </select>
         <DateRangeFilter value={dateRange} onChange={setDateRange} label="Date" />
-        {(dateRange.from || dateRange.to) && (
+        {(dateRange.from || dateRange.to || clientFilter) && (
           <button
-            onClick={() => setDateRange({})}
+            onClick={() => {
+              setDateRange({});
+              setClientFilter('');
+            }}
             className="text-xs font-medium text-rust hover:underline"
           >
             Clear

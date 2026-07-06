@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -8,8 +9,11 @@ import {
   Patch,
   Post,
   Query,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Lead, UserRole } from '@prisma/client';
 import { AuthUser } from '../auth/auth.types';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -18,6 +22,7 @@ import {
   AssignLeadDto,
   ChangeStatusDto,
   CreateLeadDto,
+  ImportLeadsResult,
   ListLeadsQuery,
   UpdateLeadDto,
 } from './leads.dto';
@@ -84,6 +89,19 @@ export class LeadsController {
     @Body() dto: ChangeStatusDto,
   ): Promise<Lead> {
     return this.leads.changeStatus(user, id, dto);
+  }
+
+  @Post('import')
+  @Roles(UserRole.ADMIN, UserRole.LEAD_MANAGER)
+  @ApiConsumes('multipart/form-data')
+  @ApiOperation({ summary: 'Bulk-create leads from an uploaded .xlsx/.csv (ADMIN/LEAD_MANAGER)' })
+  @UseInterceptors(FileInterceptor('file'))
+  import(
+    @CurrentUser() user: AuthUser,
+    @UploadedFile() file?: Express.Multer.File,
+  ): Promise<ImportLeadsResult> {
+    if (!file) throw new BadRequestException('No file uploaded');
+    return this.leads.bulkImport(user, file);
   }
 
   @Patch(':id/assign')

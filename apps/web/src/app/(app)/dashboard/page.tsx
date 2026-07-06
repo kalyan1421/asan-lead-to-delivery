@@ -3,7 +3,9 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { apiClient } from '@/lib/api-client';
-import type { LeadStats, ReminderItem } from '@/lib/types';
+import type { DmEngagement, LeadStats, ReminderItem, TechProject } from '@/lib/types';
+
+const TERMINAL_STATUSES = new Set(['delivered']);
 
 function fmt(d?: string | null): string {
   if (!d) return '—';
@@ -14,6 +16,8 @@ export default function DashboardPage() {
   const [stats, setStats] = useState<LeadStats | null>(null);
   const [reminders, setReminders] = useState<ReminderItem[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [activeTech, setActiveTech] = useState<TechProject[]>([]);
+  const [activeDm, setActiveDm] = useState<DmEngagement[]>([]);
 
   useEffect(() => {
     Promise.all([
@@ -25,7 +29,33 @@ export default function DashboardPage() {
         setReminders(r);
       })
       .catch((e) => setError(e instanceof Error ? e.message : 'Failed to load dashboard'));
+
+    // Fetch each independently — a role may only see one kind of delivery.
+    Promise.allSettled([
+      apiClient<TechProject[]>('/tech-projects'),
+      apiClient<DmEngagement[]>('/dm-engagements'),
+    ]).then(([t, d]) => {
+      if (t.status === 'fulfilled') setActiveTech(t.value.filter((p) => !TERMINAL_STATUSES.has(p.status)));
+      if (d.status === 'fulfilled') setActiveDm(d.value.filter((e) => !TERMINAL_STATUSES.has(e.status)));
+    });
   }, []);
+
+  const activeProjects = [
+    ...activeTech.map((p) => ({
+      id: p.id,
+      title: p.deal?.title ?? 'Deal',
+      client: p.deal?.client?.companyName ?? '—',
+      status: p.status,
+      clientId: p.deal?.client?.id,
+    })),
+    ...activeDm.map((e) => ({
+      id: e.id,
+      title: e.deal?.title ?? 'Deal',
+      client: e.deal?.client?.companyName ?? '—',
+      status: e.status,
+      clientId: e.deal?.client?.id,
+    })),
+  ].slice(0, 5);
 
   const cards = [
     { label: 'Due today', value: stats?.dueToday, href: '/leads?due=today', tone: 'text-teal' },
@@ -77,6 +107,39 @@ export default function DashboardPage() {
                     {r.lead?.name ?? 'Reminder'}
                   </Link>
                   <span className="font-mono text-xs text-ink-faint">Due {fmt(r.dueDate)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="rounded-xl border border-line bg-surface p-5">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-ink">
+              Active projects ({activeTech.length + activeDm.length})
+            </h2>
+            <Link href="/delivery" className="text-xs font-medium text-rust hover:underline">
+              View all →
+            </Link>
+          </div>
+          {activeProjects.length === 0 ? (
+            <p className="text-sm text-ink-faint">Nothing active right now.</p>
+          ) : (
+            <ul className="space-y-2">
+              {activeProjects.map((p) => (
+                <li
+                  key={p.id}
+                  className="flex items-center justify-between rounded-lg border border-line px-3 py-2"
+                >
+                  <Link
+                    href={p.clientId ? `/clients/${p.clientId}` : '/delivery'}
+                    className="text-sm font-medium text-ink hover:text-rust"
+                  >
+                    {p.title} · {p.client}
+                  </Link>
+                  <span className="rounded bg-surface-sunken px-1.5 py-0.5 text-xs text-ink-soft">
+                    {p.status.replace('_', ' ')}
+                  </span>
                 </li>
               ))}
             </ul>

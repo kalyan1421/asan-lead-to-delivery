@@ -101,6 +101,24 @@ export interface LeadsReport {
   series: { weekStart: string; newLeads: number; conversions: number }[];
 }
 
+export interface HeatmapDay {
+  date: string; // YYYY-MM-DD
+  count: number;
+}
+
+export interface FunnelStage {
+  stage: LeadStatus;
+  count: number;
+  conversionFromPrev: number; // %, 100 for the first stage
+}
+
+export interface LeadsFunnel {
+  stages: FunnelStage[];
+  lostCount: number;
+  from: string | null;
+  to: string | null;
+}
+
 export type DealType = 'TECH' | 'DIGITAL_MARKETING';
 export type QuotationStatus = 'DRAFT' | 'SENT' | 'APPROVED' | 'REJECTED';
 export type DealStatus = 'OPEN' | 'WON' | 'LOST';
@@ -188,10 +206,14 @@ export interface DmEngagement {
   services: Record<string, boolean>;
   budgets: Record<string, number>;
   adAccountIds: Record<string, string>;
+  status: string;
   socialAccounts?: SocialAccount[];
   deal?: DealRef | null;
   _count?: { socialAccounts: number; calendarEntries: number };
 }
+
+/** Same vocabulary as TechProject.status, reused for consistency. */
+export const DELIVERY_STATUSES = ['planned', 'in_progress', 'in_review', 'delivered', 'on_hold'] as const;
 
 export type CalendarStatus = 'PLANNED' | 'DESIGNED' | 'SCHEDULED' | 'POSTED';
 
@@ -233,54 +255,19 @@ export const DM_SERVICES: { key: string; label: string }[] = [
   { key: 'creatives_shoots', label: 'Creatives & Shoots' },
 ];
 
-// Digital marketing package tiers (Asan Innovators pricing flyer). Used as
-// quick-fill templates on Deal creation — picking one prefills the SOW amount
-// and pre-enables the matching DM_SERVICES on the engagement.
-export interface DmPackage {
-  key: 'STARTER' | 'GROWTH' | 'DOMINATOR';
+// Digital marketing package tiers — admin-managed (see /packages), fetched
+// from the API rather than hardcoded. Used as quick-fill templates on Deal
+// creation — picking one prefills the SOW amount and pre-enables the matching
+// DM_SERVICES on the engagement.
+export interface Package {
+  id: string;
+  key: string;
   label: string;
-  monthlyAmount: number;
-  tagline: string;
-  popular?: boolean;
+  monthlyAmount: number | string;
+  tagline?: string | null;
   services: string[];
-  /** Advertised inclusions with no corresponding DM_SERVICES key yet. */
-  unmodeled?: string[];
+  active: boolean;
 }
-
-export const DM_PACKAGES: DmPackage[] = [
-  {
-    key: 'STARTER',
-    label: 'Starter',
-    monthlyAmount: 20000,
-    tagline: 'New businesses, local shops & early-stage startups',
-    services: ['social_handling', 'gmb', 'seo', 'google_ads'],
-  },
-  {
-    key: 'GROWTH',
-    label: 'Growth',
-    monthlyAmount: 40000,
-    tagline: 'Scaling brands, D2C businesses & growing sellers',
-    popular: true,
-    services: ['social_handling', 'seo', 'google_ads', 'meta_ads', 'creatives_shoots'],
-    unmodeled: ['Influencer collabs (2–3/mo)', 'AI chatbot lead capture'],
-  },
-  {
-    key: 'DOMINATOR',
-    label: 'Dominator',
-    monthlyAmount: 60000,
-    tagline: 'Market leaders, enterprises & brands seeking national dominance',
-    services: [
-      'social_handling',
-      'seo',
-      'geo',
-      'google_ads',
-      'meta_ads',
-      'youtube_ads',
-      'creatives_shoots',
-    ],
-    unmodeled: ['LinkedIn Ads', 'Influencer campaigns (5–10/mo)', 'Dedicated account manager'],
-  },
-];
 
 /** GST is always computed from the pre-GST base — never hardcoded, so quotes can't drift. */
 export const GST_RATE = 0.18;
@@ -290,10 +277,6 @@ export function gstBreakdown(base: number): { base: number; gst: number; total: 
   const gst = Math.round(safe * GST_RATE);
   return { base: safe, gst, total: safe + gst };
 }
-
-export const DM_PACKAGE_BY_KEY: Record<string, DmPackage> = Object.fromEntries(
-  DM_PACKAGES.map((p) => [p.key, p]),
-);
 
 /** Canonical rupee formatter — the single source of truth for ₹ across the app. */
 export function inr(v?: number | string | null): string {
@@ -326,3 +309,22 @@ export const TEMP_COLOR: Record<LeadTemperature, string> = {
   WARM: 'bg-gold-bg text-gold',
   COLD: 'bg-teal-bg text-teal',
 };
+
+// ── Project team: 4 fixed role slots per deal ───────────────────────
+export type ProjectRole = 'LEAD_MANAGER' | 'AD_MANAGER' | 'CREATIVE' | 'SEO';
+
+export const PROJECT_ROLES: ProjectRole[] = ['LEAD_MANAGER', 'AD_MANAGER', 'CREATIVE', 'SEO'];
+
+export const PROJECT_ROLE_LABEL: Record<ProjectRole, string> = {
+  LEAD_MANAGER: 'Lead Manager',
+  AD_MANAGER: 'Ad Manager',
+  CREATIVE: 'Creative',
+  SEO: 'SEO',
+};
+
+export interface ProjectMember {
+  id: string;
+  dealId: string;
+  role: ProjectRole;
+  user: UserRef;
+}

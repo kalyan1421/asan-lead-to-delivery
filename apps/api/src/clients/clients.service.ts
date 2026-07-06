@@ -70,6 +70,15 @@ export class ClientsService {
         data: { status: LeadStatus.CONVERTED },
       });
 
+      await tx.leadStatusHistory.create({
+        data: {
+          leadId,
+          fromStatus: lead.status,
+          toStatus: LeadStatus.CONVERTED,
+          changedById: user.id,
+        },
+      });
+
       return created;
     });
 

@@ -42,6 +42,11 @@ export class UpdateDmEngagementDto {
   @IsOptional()
   @IsObject()
   adAccountIds?: Record<string, unknown>;
+
+  @ApiPropertyOptional({ description: 'planned | in_progress | in_review | delivered | on_hold' })
+  @IsOptional()
+  @IsString()
+  status?: string;
 }
 
 export class CreateSocialAccountDto {

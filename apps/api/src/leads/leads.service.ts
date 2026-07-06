@@ -1,5 +1,7 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { Lead, LeadStatus, Prisma, UserRole } from '@prisma/client';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { Lead, LeadStatus, LeadTemperature, LeadTrack, Prisma, UserRole } from '@prisma/client';
+import ExcelJS from 'exceljs';
+import { Readable } from 'stream';
 import { AuthUser } from '../auth/auth.types';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -7,6 +9,7 @@ import {
   AssignLeadDto,
   ChangeStatusDto,
   CreateLeadDto,
+  ImportLeadsResult,
   ListLeadsQuery,
   UpdateLeadDto,
 } from './leads.dto';
@@ -18,7 +21,7 @@ const ACTIVE_STATUSES: LeadStatus[] = [
   LeadStatus.POSITIVE,
 ];
 
-const PIPELINE_ORDER: LeadStatus[] = [
+export const PIPELINE_ORDER: LeadStatus[] = [
   LeadStatus.NEW,
   LeadStatus.CONTACTED,
   LeadStatus.FOLLOW_UP,
@@ -182,6 +185,15 @@ export class LeadsService {
       },
     });
 
+    await this.prisma.leadStatusHistory.create({
+      data: {
+        leadId: lead.id,
+        fromStatus: null,
+        toStatus: LeadStatus.NEW,
+        changedById: user.id,
+      },
+    });
+
     if (ownerId !== user.id) {
       await this.notifications.create({
         userId: ownerId,
@@ -211,6 +223,14 @@ export class LeadsService {
   }
 
   async changeStatus(user: AuthUser, id: string, dto: ChangeStatusDto): Promise<Lead> {
+    if (dto.status === LeadStatus.CONVERTED) {
+      // Converting must go through POST /clients/convert/:leadId — that's the
+      // only path that creates the Client record. A direct status flip here
+      // would leave a lead marked CONVERTED with no client behind it.
+      throw new BadRequestException(
+        'Use POST /clients/convert/:leadId to convert a lead — this creates the client record too',
+      );
+    }
     const lead = await this.findOne(user, id);
     const updated = await this.prisma.lead.update({
       where: { id },
@@ -221,6 +241,16 @@ export class LeadsService {
         lostReason: dto.status === LeadStatus.LOST ? dto.lostReason ?? null : null,
       },
     });
+    if (dto.status !== lead.status) {
+      await this.prisma.leadStatusHistory.create({
+        data: {
+          leadId: id,
+          fromStatus: lead.status,
+          toStatus: dto.status,
+          changedById: user.id,
+        },
+      });
+    }
     if (lead.ownerId && lead.ownerId !== user.id) {
       await this.notifications.create({
         userId: lead.ownerId,
@@ -259,6 +289,82 @@ export class LeadsService {
     await this.findOne(user, id);
     await this.prisma.lead.delete({ where: { id } });
     return { id };
+  }
+
+  /** Parses an uploaded .xlsx or .csv (header row required) and creates one Lead per valid row. */
+  async bulkImport(
+    user: AuthUser,
+    file: { buffer: Buffer; originalname: string },
+  ): Promise<ImportLeadsResult> {
+    const workbook = new ExcelJS.Workbook();
+    const isCsv = file.originalname.toLowerCase().endsWith('.csv');
+    const worksheet = isCsv
+      ? await workbook.csv.read(Readable.from(file.buffer))
+      : // exceljs's bundled type defs predate the newer generic Node Buffer type — cast at the boundary.
+        await workbook.xlsx.load(file.buffer as unknown as ArrayBuffer).then(() => workbook.worksheets[0]);
+
+    if (!worksheet) throw new BadRequestException('Could not read a sheet from the file');
+
+    const headers: Record<string, number> = {};
+    worksheet.getRow(1).eachCell((cell, colNumber) => {
+      const key = String(cell.value ?? '').trim().toLowerCase().replace(/[\s_]/g, '');
+      if (key) headers[key] = colNumber;
+    });
+
+    const nameCol = headers['name'];
+    const trackCol = headers['track'];
+    if (!nameCol || !trackCol) {
+      throw new BadRequestException('File must have "name" and "track" columns');
+    }
+
+    const cellText = (row: ExcelJS.Row, col?: number): string | undefined => {
+      if (!col) return undefined;
+      const v = row.getCell(col).value;
+      if (v == null) return undefined;
+      if (v instanceof Date) return v.toISOString().slice(0, 10);
+      if (typeof v === 'object' && 'text' in v) return String(v.text).trim() || undefined;
+      const s = String(v).trim();
+      return s || undefined;
+    };
+
+    const imported: string[] = [];
+    const failed: { row: number; error: string }[] = [];
+
+    for (let r = 2; r <= worksheet.rowCount; r++) {
+      const row = worksheet.getRow(r);
+      const name = cellText(row, nameCol);
+      if (!name && row.cellCount === 0) continue; // skip fully blank rows
+
+      try {
+        if (!name) throw new Error('name is required');
+        const trackRaw = cellText(row, trackCol)?.toUpperCase().replace(/\s+/g, '_');
+        if (!trackRaw || !(trackRaw in LeadTrack)) {
+          throw new Error('track must be TECH or DIGITAL_MARKETING');
+        }
+        const tempRaw = cellText(row, headers['temperature'])?.toUpperCase();
+        const nextActionRaw = cellText(row, headers['nextactiondate']);
+
+        await this.prisma.lead.create({
+          data: {
+            name,
+            track: trackRaw as LeadTrack,
+            temperature:
+              tempRaw && tempRaw in LeadTemperature ? (tempRaw as LeadTemperature) : undefined,
+            contactPhone: cellText(row, headers['contactphone'] ?? headers['phone']),
+            contactEmail: cellText(row, headers['contactemail'] ?? headers['email']),
+            source: cellText(row, headers['source']),
+            requirementNote: cellText(row, headers['requirementnote'] ?? headers['requirement']),
+            nextActionDate: nextActionRaw ? new Date(nextActionRaw) : undefined,
+            ownerId: user.id,
+          },
+        });
+        imported.push(name);
+      } catch (e) {
+        failed.push({ row: r, error: e instanceof Error ? e.message : 'Unknown error' });
+      }
+    }
+
+    return { imported: imported.length, failed };
   }
 
   /** Called by FollowupsService after a follow-up is logged. */

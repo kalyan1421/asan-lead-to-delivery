@@ -1,12 +1,18 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { apiClient, apiDownload } from '@/lib/api-client';
-import type { LeadsReport } from '@/lib/types';
+import { DateRangeFilter, type DateRange } from '@/components/date-range-filter';
+import { LeadHeatmap } from '@/components/lead-heatmap';
+import { STATUS_COLOR, type HeatmapDay, type LeadsFunnel, type LeadsReport } from '@/lib/types';
 
 export default function ReportsPage() {
   const [report, setReport] = useState<LeadsReport | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [range, setRange] = useState<DateRange>({});
+  const [heatmap, setHeatmap] = useState<HeatmapDay[]>([]);
+  const [funnel, setFunnel] = useState<LeadsFunnel | null>(null);
 
   useEffect(() => {
     apiClient<LeadsReport>('/reports/leads')
@@ -14,10 +20,31 @@ export default function ReportsPage() {
       .catch((e) => setError(e instanceof Error ? e.message : 'Failed to load report'));
   }, []);
 
+  const loadRangeScoped = useCallback(() => {
+    const params = new URLSearchParams();
+    if (range.from) params.set('from', range.from);
+    if (range.to) params.set('to', range.to);
+    const qs = params.toString();
+    Promise.all([
+      apiClient<HeatmapDay[]>(`/reports/leads/heatmap${qs ? `?${qs}` : ''}`),
+      apiClient<LeadsFunnel>(`/reports/leads/funnel${qs ? `?${qs}` : ''}`),
+    ])
+      .then(([h, f]) => {
+        setHeatmap(h);
+        setFunnel(f);
+      })
+      .catch((e) => setError(e instanceof Error ? e.message : 'Failed to load pipeline health'));
+  }, [range]);
+
+  useEffect(() => {
+    loadRangeScoped();
+  }, [loadRangeScoped]);
+
   if (error) return <div className="px-8 py-8 text-brick">{error}</div>;
   if (!report) return <div className="px-8 py-8 text-ink-faint">Loading…</div>;
 
   const maxSeries = Math.max(1, ...report.series.map((s) => Math.max(s.newLeads, s.conversions)));
+  const maxFunnelCount = funnel ? Math.max(1, ...funnel.stages.map((s) => s.count)) : 1;
 
   return (
     <div className="px-8 py-8">
@@ -85,6 +112,72 @@ export default function ReportsPage() {
       <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2">
         <Breakdown title="By track" data={report.byTrack} />
         <Breakdown title="By source" data={report.bySource} />
+      </div>
+
+      <div className="mt-10 flex items-center justify-between">
+        <div>
+          <h2 className="font-display text-xl font-semibold tracking-tight text-ink">
+            Pipeline health — selected range
+          </h2>
+          <p className="mt-1 text-sm text-ink-soft">
+            Leads added and stage-to-stage conversion for the range below (does not affect the stats above).
+          </p>
+        </div>
+        <DateRangeFilter value={range} onChange={setRange} label="Range" />
+      </div>
+
+      <div className="mt-4 rounded-xl border border-line bg-surface p-5">
+        <h3 className="mb-3 text-sm font-semibold text-ink">Leads added per day</h3>
+        <LeadHeatmap data={heatmap} />
+      </div>
+
+      <div className="mt-6 rounded-xl border border-line bg-surface p-5">
+        <div className="mb-4 flex items-center justify-between">
+          <h3 className="text-sm font-semibold text-ink">Conversion funnel</h3>
+          {funnel && (
+            <span className="text-xs text-ink-faint">{funnel.lostCount} lost in range</span>
+          )}
+        </div>
+        {funnel ? (
+          <div className="space-y-2">
+            {funnel.stages.map((s, i) => (
+              <div key={s.stage} className="flex items-center gap-3">
+                <span className="w-24 shrink-0 text-xs text-ink-soft">
+                  {i > 0 && `${s.conversionFromPrev}% →`}
+                </span>
+                <div className="flex-1">
+                  <div
+                    className={`flex h-8 items-center rounded px-3 text-xs font-medium ${STATUS_COLOR[s.stage]}`}
+                    style={{ width: `${Math.max(8, (s.count / maxFunnelCount) * 100)}%` }}
+                  >
+                    {s.stage.replace('_', ' ')} · {s.count}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-ink-faint">Loading…</p>
+        )}
+      </div>
+
+      <div className="mt-6 rounded-xl border border-line bg-surface p-5">
+        <div className="mb-3 flex items-center justify-between">
+          <h3 className="text-sm font-semibold text-ink">Pipeline board</h3>
+          <Link href="/leads/board" className="text-xs font-medium text-rust hover:underline">
+            Open full board →
+          </Link>
+        </div>
+        <div className="flex flex-wrap gap-3">
+          {Object.entries(report.byStatus).map(([status, count]) => (
+            <span
+              key={status}
+              className={`rounded-lg px-3 py-1.5 text-xs font-medium ${STATUS_COLOR[status as keyof typeof STATUS_COLOR] ?? 'bg-surface-sunken text-ink-soft'}`}
+            >
+              {status.replace('_', ' ')} · {count}
+            </span>
+          ))}
+        </div>
       </div>
     </div>
   );

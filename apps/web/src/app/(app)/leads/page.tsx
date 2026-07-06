@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { apiClient } from '@/lib/api-client';
+import { apiClient, apiUpload } from '@/lib/api-client';
 import {
   LEAD_STATUSES,
   STATUS_COLOR,
@@ -15,6 +15,7 @@ import {
   type LeadTrack,
 } from '@/lib/types';
 import { DateRangeFilter, type DateRange } from '@/components/date-range-filter';
+import { ContactActions } from '@/components/contact-actions';
 
 function fmtDate(d?: string | null): string {
   if (!d) return '—';
@@ -48,6 +49,7 @@ export default function LeadsPage() {
   const [search, setSearch] = useState('');
   const [noActionOnly, setNoActionOnly] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [stats, setStats] = useState<LeadStats | null>(null);
 
   const load = useCallback(async () => {
@@ -105,6 +107,12 @@ export default function LeadsPage() {
           >
             Board view
           </Link>
+          <button
+            onClick={() => setImportOpen(true)}
+            className="rounded-lg border border-line px-3 py-2 text-sm text-ink-soft transition-colors hover:bg-surface-sunken"
+          >
+            Import
+          </button>
           <button
             onClick={() => setModalOpen(true)}
             className="rounded-lg bg-rust px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-rust-dark"
@@ -247,31 +255,7 @@ export default function LeadsPage() {
                   >
                     <td className="px-4 py-3 font-medium text-ink whitespace-nowrap">{lead.name}</td>
                     <td className="px-4 py-3">
-                      <div className="flex items-center gap-2">
-                        {lead.contactPhone && (
-                          <a
-                            href={`tel:${lead.contactPhone}`}
-                            onClick={(e) => e.stopPropagation()}
-                            title={lead.contactPhone}
-                            className="rounded-lg border border-line p-1.5 text-ink-soft transition-colors hover:border-rust/40 hover:text-rust"
-                          >
-                            <PhoneIcon />
-                          </a>
-                        )}
-                        {lead.contactEmail && (
-                          <a
-                            href={`mailto:${lead.contactEmail}`}
-                            onClick={(e) => e.stopPropagation()}
-                            title={lead.contactEmail}
-                            className="rounded-lg border border-line p-1.5 text-ink-soft transition-colors hover:border-rust/40 hover:text-rust"
-                          >
-                            <MailIcon />
-                          </a>
-                        )}
-                        {!lead.contactPhone && !lead.contactEmail && (
-                          <span className="text-ink-faint">—</span>
-                        )}
-                      </div>
+                      <ContactActions phone={lead.contactPhone} email={lead.contactEmail} />
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap text-ink-soft">
                       {lead.track === 'TECH' ? 'Tech' : 'Digital Mktg'}
@@ -309,6 +293,130 @@ export default function LeadsPage() {
           }}
         />
       )}
+
+      {importOpen && (
+        <ImportLeadsModal
+          onClose={() => setImportOpen(false)}
+          onImported={() => {
+            void load();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+const IMPORT_TEMPLATE_CSV =
+  'name,track,contactPhone,contactEmail,source,temperature,nextActionDate,requirementNote\n' +
+  'Acme Traders,TECH,+91 98765 43210,acme@example.com,Referral,WARM,2026-08-01,Needs a booking site\n';
+
+function downloadImportTemplate() {
+  const blob = new Blob([IMPORT_TEMPLATE_CSV], { type: 'text/csv' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'leads-import-template.csv';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+function ImportLeadsModal({
+  onClose,
+  onImported,
+}: {
+  onClose: () => void;
+  onImported: () => void;
+}) {
+  const [file, setFile] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<{ imported: number; failed: { row: number; error: string }[] } | null>(
+    null,
+  );
+
+  async function upload() {
+    if (!file) return;
+    setUploading(true);
+    setError(null);
+    try {
+      const form = new FormData();
+      form.append('file', file);
+      const res = await apiUpload<{ imported: number; failed: { row: number; error: string }[] }>(
+        '/leads/import',
+        form,
+      );
+      setResult(res);
+      if (res.imported > 0) onImported();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Import failed');
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 px-4">
+      <div className="w-full max-w-md rounded-xl bg-surface p-6 shadow-xl">
+        <h2 className="mb-4 font-display text-lg font-semibold text-ink">Import leads</h2>
+        <p className="mb-3 text-sm text-ink-soft">
+          Upload a .csv or .xlsx with a header row. Required columns: <code>name</code>,{' '}
+          <code>track</code> (TECH or DIGITAL_MARKETING).
+        </p>
+        <button
+          onClick={downloadImportTemplate}
+          className="mb-4 text-xs font-medium text-rust hover:underline"
+        >
+          Download template
+        </button>
+
+        <input
+          type="file"
+          accept=".csv,.xlsx"
+          onChange={(e) => {
+            setFile(e.target.files?.[0] ?? null);
+            setResult(null);
+          }}
+          className="input"
+        />
+
+        {error && <p className="mt-3 text-sm text-brick">{error}</p>}
+
+        {result && (
+          <div className="mt-4 rounded-lg bg-surface-sunken p-3 text-sm">
+            <p className="font-medium text-moss">{result.imported} lead(s) imported</p>
+            {result.failed.length > 0 && (
+              <div className="mt-2">
+                <p className="text-xs font-medium text-brick">{result.failed.length} row(s) failed:</p>
+                <ul className="mt-1 space-y-0.5 text-xs text-ink-soft">
+                  {result.failed.map((f) => (
+                    <li key={f.row}>
+                      Row {f.row}: {f.error}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="mt-5 flex justify-end gap-2">
+          <button
+            onClick={onClose}
+            className="rounded-lg px-3 py-2 text-sm text-ink-soft hover:bg-surface-sunken"
+          >
+            Close
+          </button>
+          <button
+            disabled={!file || uploading}
+            onClick={upload}
+            className="rounded-lg bg-rust px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-rust-dark disabled:opacity-60"
+          >
+            {uploading ? 'Importing…' : 'Import'}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -437,19 +545,3 @@ function Field({
   );
 }
 
-function PhoneIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-      <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.362 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.338 1.85.573 2.81.7A2 2 0 0 1 22 16.92z" />
-    </svg>
-  );
-}
-
-function MailIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-      <rect x="2" y="4" width="20" height="16" rx="2" />
-      <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
-    </svg>
-  );
-}

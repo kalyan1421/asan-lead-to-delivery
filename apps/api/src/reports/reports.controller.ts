@@ -3,6 +3,7 @@ import {
   Get,
   Param,
   ParseUUIDPipe,
+  Query,
   Res,
   StreamableFile,
 } from '@nestjs/common';
@@ -12,6 +13,7 @@ import { Response } from 'express';
 import { AuthUser } from '../auth/auth.types';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { Roles } from '../auth/roles.decorator';
+import { DateRangeQuery } from './reports.dto';
 import { ReportsService } from './reports.service';
 
 @ApiTags('reports')
@@ -29,6 +31,18 @@ export class ReportsController {
   @ApiOperation({ summary: 'Lead funnel + 8-week trend (role-scoped)' })
   leads(@CurrentUser() user: AuthUser) {
     return this.reports.leadsSummary(user);
+  }
+
+  @Get('leads/heatmap')
+  @ApiOperation({ summary: 'Leads-created-per-day for the pipeline health heatmap (role-scoped)' })
+  heatmap(@CurrentUser() user: AuthUser, @Query() q: DateRangeQuery) {
+    return this.reports.leadsHeatmap(user, q);
+  }
+
+  @Get('leads/funnel')
+  @ApiOperation({ summary: 'Stage-to-stage conversion funnel from LeadStatusHistory (role-scoped)' })
+  funnel(@CurrentUser() user: AuthUser, @Query() q: DateRangeQuery) {
+    return this.reports.leadsFunnel(user, q);
   }
 
   @Get('leads/export.xlsx')
