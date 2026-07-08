@@ -1,20 +1,22 @@
 # ─────────────────────────────────────────────────────────────────────────
 # Render Blueprint — Asan Lead-to-Delivery backend
 #
-# Provisions three resources from this monorepo:
-#   • asan-redis   — Key Value (Redis) for BullMQ            (Key Value plan)
-#   • asan-api     — NestJS API  (apps/api)                  (Web Service)
-#   • asan-worker  — BullMQ reminders worker (apps/worker)   (Background Worker)
+# Provisions ONE resource from this monorepo:
+#   • asan-api — NestJS API (apps/api)   (Web Service, free plan)
 #
-# The Next.js frontend (apps/web) is deployed separately on Vercel.
-# Postgres stays on Supabase (ap-south-1 / Mumbai) — set DATABASE_URL / DIRECT_URL
-# in the `asan-shared` env group.
+# Free-tier stack (no Redis, no background worker):
+#   • The API sends email directly via Resend (no BullMQ queue).
+#   • The daily reminder scan is triggered by Supabase pg_cron, which POSTs
+#     /api/reminders/scan (gated by REMINDER_SCAN_SECRET). See DEPLOYMENT.md.
+#   • The Next.js frontend (apps/web) is deployed separately on Firebase App Hosting.
+#   • Postgres stays on Supabase (ap-south-1 / Mumbai) — set DATABASE_URL / DIRECT_URL
+#     in the `asan-shared` env group.
 #
 # Secrets (sync: false) are intentionally NOT stored here — set them in the
 # Render dashboard the first time the blueprint syncs. See DEPLOYMENT.md.
 # ─────────────────────────────────────────────────────────────────────────
 
-# Shared secrets used by both the API and the worker.
+# Shared secrets used by the API.
 envVarGroups:
   - name: asan-shared
     envVars:
@@ -34,14 +36,6 @@ envVarGroups:
         value: Asia/Kolkata
 
 services:
-  # ── Redis (BullMQ) ──────────────────────────────────────────────────────
-  - type: keyvalue
-    name: asan-redis
-    region: singapore
-    plan: free                     # 25 MB — fine for reminder/notification queues
-    maxmemoryPolicy: noeviction    # REQUIRED by BullMQ (it must not evict jobs)
-    ipAllowList: []                # internal-only; no public access
-
   # ── NestJS API ──────────────────────────────────────────────────────────
   - type: web
     name: asan-api
@@ -61,37 +55,14 @@ services:
         value: production
       - key: API_PORT               # app reads API_PORT; 10000 is Render's default port
         value: "10000"
-      - key: REDIS_URL
-        fromService:
-          type: keyvalue
-          name: asan-redis
-          property: connectionString
+      - key: WEB_URL                # used to build lead links in reminder emails
+        sync: false
       - fromGroup: asan-shared
-      - key: CORS_ORIGINS           # set to the Vercel domain(s), comma-separated
+      - key: CORS_ORIGINS           # set to the Firebase App Hosting domain(s), comma-separated
         sync: false
       - key: SUPABASE_ANON_KEY
         sync: false
       - key: SUPABASE_JWT_SECRET    # optional — only if project uses the legacy HS256 secret
         sync: false
-
-  # ── BullMQ worker (reminders / notifications) ───────────────────────────
-  - type: worker
-    name: asan-worker
-    runtime: node
-    region: singapore
-    plan: starter                  # Render has no free tier for background workers
-    branch: main
-    autoDeploy: true
-    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm db:generate && pnpm --filter worker build
-    startCommand: node apps/worker/dist/main.js
-    envVars:
-      - key: NODE_VERSION
-        value: "20"
-      - key: REDIS_URL
-        fromService:
-          type: keyvalue
-          name: asan-redis
-          property: connectionString
-      - key: REMINDER_CRON          # 08:00 IST daily
-        value: 0 8 * * *
-      - fromGroup: asan-shared
+      - key: REMINDER_SCAN_SECRET   # shared secret; the pg_cron job sends it as x-cron-secret
+        generateValue: true

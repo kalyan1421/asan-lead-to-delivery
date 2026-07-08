@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import configuration from './config/configuration';
 import { PrismaModule } from './prisma/prisma.module';
-import { QueueModule } from './common/queue.module';
+import { MailModule } from './common/mail.module';
 import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
 import { HealthModule } from './health/health.module';
@@ -27,7 +27,7 @@ import { PackagesModule } from './packages/packages.module';
       load: [configuration],
     }),
     PrismaModule,
-    QueueModule,
+    MailModule,
     AuthModule,
     NotificationsModule,
     UsersModule,

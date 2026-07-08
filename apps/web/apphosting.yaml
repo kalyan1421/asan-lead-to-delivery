@@ -1,0 +1,34 @@
+# ─────────────────────────────────────────────────────────────────────────
+# Firebase App Hosting — Asan Lead-to-Delivery frontend (Next.js SSR)
+#
+# App Hosting builds `next build` and serves SSR on Cloud Run. Set the backend
+# root directory to `apps/web` when creating the backend in the Firebase console.
+#
+# All three vars below are PUBLIC (the Supabase anon key is publishable, API_URL
+# is a public host), so they are plain values — no Cloud Secret Manager needed.
+# Replace the placeholder values before the first deploy.
+# ─────────────────────────────────────────────────────────────────────────
+
+runConfig:
+  minInstances: 0        # scale to zero when idle — $0 within the Cloud Run free tier
+  maxInstances: 2
+
+env:
+  - variable: NEXT_PUBLIC_SUPABASE_URL
+    value: https://YOUR_PROJECT_REF.supabase.co
+    availability:
+      - BUILD
+      - RUNTIME
+
+  - variable: NEXT_PUBLIC_SUPABASE_ANON_KEY
+    value: YOUR_ANON_PUBLISHABLE_KEY
+    availability:
+      - BUILD
+      - RUNTIME
+
+  # API root WITHOUT the trailing /api — the app appends /api itself
+  # (server calls in lib/api.ts and the /api/* rewrite in next.config.mjs).
+  - variable: API_URL
+    value: https://asan-api.onrender.com
+    availability:
+      - RUNTIME

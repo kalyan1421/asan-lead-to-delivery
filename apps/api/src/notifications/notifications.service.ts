@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Notification } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { QueueService } from '../common/queue.service';
+import { MailService } from '../common/mail.service';
 
 interface CreateNotification {
   userId: string;
@@ -16,7 +16,7 @@ interface CreateNotification {
 export class NotificationsService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly queue: QueueService,
+    private readonly mail: MailService,
   ) {}
 
   /** Create an in-app notification and optionally enqueue an email. */
@@ -36,7 +36,7 @@ export class NotificationsService {
         select: { email: true, active: true },
       });
       if (user?.active && user.email) {
-        await this.queue.enqueueEmail({
+        await this.mail.send({
           to: user.email,
           subject: input.title,
           text: [input.body, input.link].filter(Boolean).join('\n\n'),
