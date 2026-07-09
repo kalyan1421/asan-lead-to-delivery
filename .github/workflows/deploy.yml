@@ -48,5 +48,9 @@ jobs:
     name: Trigger API deploy (Render)
     runs-on: ubuntu-latest
     steps:
-      - name: Hit Render deploy hook
-        run: curl -fsS "${{ secrets.RENDER_DEPLOY_HOOK_URL }}"
+      - name: Trigger a deploy via the Render API
+        run: |
+          curl -fsS -X POST "https://api.render.com/v1/services/srv-d97mtqt8nd3s73e2r6b0/deploys" \
+            -H "Authorization: Bearer ${{ secrets.RENDER_API_KEY }}" \
+            -H "Content-Type: application/json" \
+            -d '{}'
