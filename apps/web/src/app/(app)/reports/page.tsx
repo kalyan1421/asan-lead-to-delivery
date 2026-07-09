@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { apiClient, apiDownload } from '@/lib/api-client';
 import { DateRangeFilter, type DateRange } from '@/components/date-range-filter';
 import { LeadHeatmap } from '@/components/lead-heatmap';
+import { Skeleton, SkeletonDetailPage } from '@/components/skeleton';
 import { STATUS_COLOR, type HeatmapDay, type LeadsFunnel, type LeadsReport } from '@/lib/types';
 
 export default function ReportsPage() {
@@ -41,7 +42,7 @@ export default function ReportsPage() {
   }, [loadRangeScoped]);
 
   if (error) return <div className="px-8 py-8 text-brick">{error}</div>;
-  if (!report) return <div className="px-8 py-8 text-ink-faint">Loading…</div>;
+  if (!report) return <SkeletonDetailPage />;
 
   const maxSeries = Math.max(1, ...report.series.map((s) => Math.max(s.newLeads, s.conversions)));
   const maxFunnelCount = funnel ? Math.max(1, ...funnel.stages.map((s) => s.count)) : 1;
@@ -157,7 +158,11 @@ export default function ReportsPage() {
             ))}
           </div>
         ) : (
-          <p className="text-sm text-ink-faint">Loading…</p>
+          <div className="space-y-2">
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-8 w-5/6" />
+            <Skeleton className="h-8 w-2/3" />
+          </div>
         )}
       </div>
 

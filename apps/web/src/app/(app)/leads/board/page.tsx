@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { apiClient } from '@/lib/api-client';
+import { Skeleton } from '@/components/skeleton';
 import { LEAD_STATUSES, STATUS_COLOR, TEMP_COLOR, type Lead, type LeadStatus } from '@/lib/types';
 
 export default function BoardPage() {
@@ -38,10 +39,22 @@ export default function BoardPage() {
                 <span className={`pill ${STATUS_COLOR[status]}`}>
                   {status.replace('_', ' ')}
                 </span>
-                <span className="font-mono text-xs text-ink-faint">{items.length}</span>
+                <span className="font-mono text-xs text-ink-faint">{board ? items.length : ''}</span>
               </div>
               <div className="space-y-2">
-                {items.map((lead) => (
+                {!board ? (
+                  <>
+                    <div className="rounded-lg border border-line bg-surface p-3">
+                      <Skeleton className="h-4 w-3/4" />
+                      <Skeleton className="mt-2 h-3 w-1/2" />
+                    </div>
+                    <div className="rounded-lg border border-line bg-surface p-3">
+                      <Skeleton className="h-4 w-2/3" />
+                      <Skeleton className="mt-2 h-3 w-1/3" />
+                    </div>
+                  </>
+                ) : (
+                  items.map((lead) => (
                   <Link
                     key={lead.id}
                     href={`/leads/${lead.id}`}
@@ -58,8 +71,9 @@ export default function BoardPage() {
                       {lead.owner?.fullName ?? 'Unassigned'}
                     </p>
                   </Link>
-                ))}
-                {items.length === 0 && (
+                  ))
+                )}
+                {board && items.length === 0 && (
                   <p className="rounded-lg border border-dashed border-line p-3 text-center text-xs text-ink-faint">
                     Empty
                   </p>

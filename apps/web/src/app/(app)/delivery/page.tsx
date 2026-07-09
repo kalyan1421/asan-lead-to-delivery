@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { apiClient } from '@/lib/api-client';
+import { SkeletonCardGrid } from '@/components/skeleton';
 import { DELIVERY_STATUSES, DM_SERVICES, type DmEngagement, type TechProject } from '@/lib/types';
 
 export default function DeliveryPage() {
@@ -54,7 +55,9 @@ export default function DeliveryPage() {
       </div>
 
       {loading ? (
-        <p className="mt-6 text-ink-faint">Loading…</p>
+        <div className="mt-6">
+          <SkeletonCardGrid />
+        </div>
       ) : (
         <div className="mt-6 space-y-8">
           <section>

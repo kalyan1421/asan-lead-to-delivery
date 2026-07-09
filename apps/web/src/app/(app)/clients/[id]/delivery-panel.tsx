@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { apiClient } from '@/lib/api-client';
+import { Skeleton } from '@/components/skeleton';
 import {
   DELIVERY_STATUSES,
   DM_SERVICES,
@@ -60,7 +61,7 @@ function TechPanel({ deal }: { deal: Deal }) {
     setTp(updated);
   }
 
-  if (tp === undefined) return <p className="text-xs text-ink-faint">Loading delivery…</p>;
+  if (tp === undefined) return <Skeleton className="h-20 w-full" />;
   if (tp === null)
     return (
       <div className="space-y-1">
@@ -226,7 +227,7 @@ function DmPanel({ deal }: { deal: Deal }) {
     setAccounts((prev) => prev.filter((a) => a.id !== id));
   }
 
-  if (eng === undefined) return <p className="text-xs text-ink-faint">Loading delivery…</p>;
+  if (eng === undefined) return <Skeleton className="h-20 w-full" />;
   if (eng === null)
     return (
       <div className="space-y-1">

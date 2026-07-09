@@ -11,10 +11,11 @@ import {
   type DmEngagement,
 } from '@/lib/types';
 import { DateRangeFilter, type DateRange } from '@/components/date-range-filter';
+import { SkeletonCardGrid } from '@/components/skeleton';
 
 export default function CalendarPage() {
   return (
-    <Suspense fallback={<div className="px-8 py-8 text-ink-faint">Loading…</div>}>
+    <Suspense fallback={<div className="px-8 py-8"><SkeletonCardGrid /></div>}>
       <CalendarBoard />
     </Suspense>
   );

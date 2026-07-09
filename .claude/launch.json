@@ -13,6 +13,13 @@
       "runtimeExecutable": "pnpm",
       "runtimeArgs": ["--filter", "api", "dev"],
       "port": 4000
+    },
+    {
+      "name": "hosting-preview",
+      "runtimeExecutable": "firebase",
+      "runtimeArgs": ["serve", "--only", "hosting", "--project", "siteos-app"],
+      "port": 5000,
+      "autoPort": true
     }
   ]
 }

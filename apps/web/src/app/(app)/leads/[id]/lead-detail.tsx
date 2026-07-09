@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { apiClient } from '@/lib/api-client';
+import { useMe } from '@/lib/use-me';
+import { SkeletonDetailPage } from '@/components/skeleton';
 import { Modal } from '@/components/modal';
 import { ContactActions } from '@/components/contact-actions';
 import {
@@ -31,14 +33,20 @@ function fmt(d?: string | null): string {
 }
 
 export function LeadDetailPage() {
-  const params = useParams<{ id: string }>();
+  // Static export has no server, so the id baked into this page at build time
+  // is just a placeholder shell (see generateStaticParams in page.tsx) — the
+  // real id is whatever Firebase Hosting's rewrite actually sent the browser
+  // to, which only the live pathname reflects.
+  const pathname = usePathname();
+  const id = pathname.split('/').filter(Boolean).pop() ?? '';
   const router = useRouter();
-  const id = params.id;
+  const me = useMe();
   const [lead, setLead] = useState<Lead | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [convertOpen, setConvertOpen] = useState(false);
   const [lostOpen, setLostOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -72,7 +80,20 @@ export function LeadDetailPage() {
     else void changeStatus(next);
   }
 
-  if (loading) return <div className="px-8 py-8 text-ink-faint">Loading…</div>;
+  async function deleteLead() {
+    if (!lead) return;
+    if (!window.confirm(`Delete "${lead.name}"? This can't be undone.`)) return;
+    setDeleting(true);
+    try {
+      await apiClient(`/leads/${lead.id}`, { method: 'DELETE' });
+      router.push('/leads');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to delete lead');
+      setDeleting(false);
+    }
+  }
+
+  if (loading) return <SkeletonDetailPage />;
   if (error || !lead)
     return <div className="px-8 py-8 text-brick">{error ?? 'Not found'}</div>;
 
@@ -130,6 +151,15 @@ export function LeadDetailPage() {
               ))}
             </select>
           </label>
+          {me?.role === 'ADMIN' && (
+            <button
+              onClick={deleteLead}
+              disabled={deleting}
+              className="rounded-lg border border-brick/30 bg-brick-bg px-3 py-2 text-sm font-medium text-brick transition-colors hover:bg-brick-bg/70 disabled:opacity-60"
+            >
+              {deleting ? 'Deleting…' : 'Delete lead'}
+            </button>
+          )}
         </div>
       </div>
       {convertOpen && (

@@ -2,7 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { apiClient, apiDownload } from '@/lib/api-client';
 import {
   CALENDAR_STATUS_COLOR,
@@ -29,6 +29,7 @@ import {
 } from '@/lib/types';
 import { Modal } from '@/components/modal';
 import { ContactActions } from '@/components/contact-actions';
+import { Skeleton, SkeletonDetailPage } from '@/components/skeleton';
 import { DeliveryPanel } from './delivery-panel';
 
 type ClientTab = 'overview' | 'delivery' | 'calendar' | 'reports';
@@ -41,16 +42,20 @@ const CLIENT_TABS: { key: ClientTab; label: string }[] = [
 
 export function ClientDetailPage() {
   return (
-    <Suspense fallback={<div className="px-8 py-8 text-ink-faint">Loading…</div>}>
+    <Suspense fallback={<SkeletonDetailPage />}>
       <ClientDetail />
     </Suspense>
   );
 }
 
 function ClientDetail() {
-  const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const pathname = usePathname();
+  // Static export has no server, so the id baked into this page at build time
+  // is just a placeholder shell (see generateStaticParams in page.tsx) — the
+  // real id is whatever Firebase Hosting's rewrite actually sent the browser
+  // to, which only the live pathname reflects.
+  const id = pathname.split('/').filter(Boolean).pop() ?? '';
   const searchParams = useSearchParams();
   const rawTab = searchParams.get('tab');
   const tab: ClientTab = CLIENT_TABS.some((t) => t.key === rawTab)
@@ -83,7 +88,7 @@ function ClientDetail() {
   }, [load]);
 
   if (error) return <div className="px-8 py-8 text-brick">{error}</div>;
-  if (!client) return <div className="px-8 py-8 text-ink-faint">Loading…</div>;
+  if (!client) return <SkeletonDetailPage />;
 
   const deals = client.deals ?? [];
   const totalValue = deals.reduce((sum, d) => sum + Number(d.sowAmount ?? 0), 0);
@@ -345,7 +350,12 @@ function ClientDelivery({ clientId, reloadKey }: { clientId: string; reloadKey: 
     });
   }, [clientId, reloadKey]);
 
-  if (loading) return <p className="mt-6 text-ink-faint">Loading…</p>;
+  if (loading) return (
+    <div className="mt-6 space-y-2">
+      <Skeleton className="h-16 w-full" />
+      <Skeleton className="h-16 w-full" />
+    </div>
+  );
   if (!tech.length && !dm.length)
     return <p className="mt-6 text-sm text-ink-faint">No delivery started for this client yet.</p>;
 
@@ -448,7 +458,13 @@ function ClientCalendar({ clientId, reloadKey }: { clientId: string; reloadKey: 
       </p>
     );
   }
-  if (!entries) return <p className="mt-6 text-ink-faint">Loading…</p>;
+  if (!entries) return (
+    <div className="mt-6 space-y-2">
+      <Skeleton className="h-10 w-full" />
+      <Skeleton className="h-10 w-full" />
+      <Skeleton className="h-10 w-full" />
+    </div>
+  );
   if (entries.length === 0)
     return <p className="mt-6 text-sm text-ink-faint">No calendar posts for this client yet.</p>;
 
@@ -551,7 +567,13 @@ function ClientReports({
   }, [clientId, reloadKey]);
 
   if (err) return <p className="mt-6 text-sm text-brick">{err}</p>;
-  if (!rep) return <p className="mt-6 text-ink-faint">Loading…</p>;
+  if (!rep) return (
+    <div className="mt-6 space-y-2">
+      <Skeleton className="h-8 w-full" />
+      <Skeleton className="h-8 w-full" />
+      <Skeleton className="h-8 w-2/3" />
+    </div>
+  );
 
   const { financials: f, calendar: c, delivery: d } = rep;
   const metrics: { label: string; value: string; tone?: string }[] = [
@@ -838,7 +860,12 @@ function DealTeam({ dealId }: { dealId: string }) {
     }
   }
 
-  if (!members) return <p className="text-xs text-ink-faint">Loading team…</p>;
+  if (!members) return (
+    <div className="space-y-2">
+      <Skeleton className="h-6 w-full" />
+      <Skeleton className="h-6 w-full" />
+    </div>
+  );
 
   return (
     <div className="space-y-2">

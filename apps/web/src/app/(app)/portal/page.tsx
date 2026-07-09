@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { apiClient } from '@/lib/api-client';
+import { SkeletonDetailPage } from '@/components/skeleton';
 
 interface PortalSow {
   id: string;
@@ -50,7 +51,7 @@ export default function PortalPage() {
   }
 
   if (error) return <div className="px-8 py-8 text-brick">{error}</div>;
-  if (!client) return <div className="px-8 py-8 text-ink-faint">Loading…</div>;
+  if (!client) return <SkeletonDetailPage />;
 
   return (
     <div className="px-8 py-8">

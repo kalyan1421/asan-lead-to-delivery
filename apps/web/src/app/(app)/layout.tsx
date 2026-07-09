@@ -4,16 +4,10 @@ import { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { apiClient } from '@/lib/api-client';
-import { navForRole, type UserRole } from '@/lib/roles';
+import { navForRole } from '@/lib/roles';
+import { MeProvider, type Me } from '@/lib/use-me';
 import { SignOutButton } from './sign-out-button';
 import { AppShell } from './app-shell';
-
-interface Me {
-  id: string;
-  email: string;
-  fullName: string;
-  role: UserRole;
-}
 
 export default function AppLayout({
   children,
@@ -76,8 +70,10 @@ export default function AppLayout({
   const nav = navForRole(me.role);
 
   return (
-    <AppShell nav={nav} me={{ fullName: me.fullName, role: me.role }}>
-      {children}
-    </AppShell>
+    <MeProvider value={me}>
+      <AppShell nav={nav} me={{ fullName: me.fullName, role: me.role }}>
+        {children}
+      </AppShell>
+    </MeProvider>
   );
 }

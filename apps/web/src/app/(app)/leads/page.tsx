@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { apiClient, apiUpload } from '@/lib/api-client';
+import { Skeleton } from '@/components/skeleton';
 import {
   LEAD_STATUSES,
   STATUS_COLOR,
@@ -235,11 +236,15 @@ export default function LeadsPage() {
             </thead>
             <tbody>
               {loading ? (
-                <tr>
-                  <td colSpan={7} className="px-4 py-10 text-center text-ink-faint">
-                    Loading…
-                  </td>
-                </tr>
+                Array.from({ length: 6 }).map((_, i) => (
+                  <tr key={i} className="border-t border-line">
+                    {Array.from({ length: 7 }).map((__, j) => (
+                      <td key={j} className="px-4 py-3">
+                        <Skeleton className="h-4 w-full" />
+                      </td>
+                    ))}
+                  </tr>
+                ))
               ) : leads.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-4 py-10 text-center text-ink-faint">

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiClient } from '@/lib/api-client';
 import { Modal } from '@/components/modal';
+import { SkeletonCardGrid } from '@/components/skeleton';
 import { DM_SERVICES, gstBreakdown, inr, type Package } from '@/lib/types';
 
 const EMPTY_FORM = { key: '', label: '', monthlyAmount: '', tagline: '', services: [] as string[] };
@@ -67,7 +68,7 @@ export default function PackagesPage() {
       )}
 
       {loading ? (
-        <p className="text-ink-faint">Loading…</p>
+        <SkeletonCardGrid />
       ) : packages.length === 0 ? (
         <p className="text-ink-faint">No packages yet.</p>
       ) : (

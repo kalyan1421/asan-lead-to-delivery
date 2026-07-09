@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { apiClient } from '@/lib/api-client';
+import { Skeleton, SkeletonStatCards } from '@/components/skeleton';
 import type { DmEngagement, LeadStats, ReminderItem, TechProject } from '@/lib/types';
 
 const TERMINAL_STATUSES = new Set(['delivered']);
@@ -71,27 +72,39 @@ export default function DashboardPage() {
 
       {error && <p className="mt-4 text-sm text-brick">{error}</p>}
 
-      <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {cards.map((c) => (
-          <Link
-            key={c.label}
-            href={c.href}
-            className="rounded-xl border border-line bg-surface p-5 transition-colors hover:border-rust/40"
-          >
-            <p className="text-sm text-ink-soft">{c.label}</p>
-            <p className={`mt-2 font-display text-3xl font-semibold ${c.tone}`}>
-              {c.value ?? '—'}
-            </p>
-          </Link>
-        ))}
+      <div className="mt-6">
+        {stats ? (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {cards.map((c) => (
+              <Link
+                key={c.label}
+                href={c.href}
+                className="rounded-xl border border-line bg-surface p-5 transition-colors hover:border-rust/40"
+              >
+                <p className="text-sm text-ink-soft">{c.label}</p>
+                <p className={`mt-2 font-display text-3xl font-semibold ${c.tone}`}>
+                  {c.value ?? '—'}
+                </p>
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <SkeletonStatCards />
+        )}
       </div>
 
       <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-2">
         <div className="rounded-xl border border-line bg-surface p-5">
           <h2 className="mb-3 text-sm font-semibold text-ink">
-            My reminders ({reminders.length})
+            My reminders {stats ? `(${reminders.length})` : ''}
           </h2>
-          {reminders.length === 0 ? (
+          {!stats ? (
+            <div className="space-y-2">
+              <Skeleton className="h-8 w-full" />
+              <Skeleton className="h-8 w-full" />
+              <Skeleton className="h-8 w-full" />
+            </div>
+          ) : reminders.length === 0 ? (
             <p className="text-sm text-ink-faint">Nothing due. 🎉</p>
           ) : (
             <ul className="space-y-2">
@@ -116,13 +129,19 @@ export default function DashboardPage() {
         <div className="rounded-xl border border-line bg-surface p-5">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-sm font-semibold text-ink">
-              Active projects ({activeTech.length + activeDm.length})
+              Active projects {stats ? `(${activeTech.length + activeDm.length})` : ''}
             </h2>
             <Link href="/delivery" className="text-xs font-medium text-rust hover:underline">
               View all →
             </Link>
           </div>
-          {activeProjects.length === 0 ? (
+          {!stats ? (
+            <div className="space-y-2">
+              <Skeleton className="h-8 w-full" />
+              <Skeleton className="h-8 w-full" />
+              <Skeleton className="h-8 w-full" />
+            </div>
+          ) : activeProjects.length === 0 ? (
             <p className="text-sm text-ink-faint">Nothing active right now.</p>
           ) : (
             <ul className="space-y-2">
@@ -161,7 +180,11 @@ export default function DashboardPage() {
               )}
             </ul>
           ) : (
-            <p className="text-sm text-ink-faint">Loading…</p>
+            <div className="space-y-2">
+              <Skeleton className="h-5 w-full" />
+              <Skeleton className="h-5 w-full" />
+              <Skeleton className="h-5 w-2/3" />
+            </div>
           )}
         </div>
       </div>

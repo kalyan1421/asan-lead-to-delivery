@@ -1,0 +1,52 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deploy-web:
+    name: Build + deploy frontend (Firebase Hosting)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.32.1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build static export
+        working-directory: apps/web
+        env:
+          # Public values (anon key + API root are meant to be exposed to the browser).
+          NEXT_PUBLIC_SUPABASE_URL: https://dmwtqpdaljgbcokcpyuk.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRtd3RxcGRhbGpnYmNva2NweXVrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMwNzU5NTAsImV4cCI6MjA5ODY1MTk1MH0.XGnAxfOoE-2DFQKyZATU8q-gwGdVhpJwNpCV9axJbCg
+          NEXT_PUBLIC_API_URL: https://asan-api.onrender.com
+        run: pnpm build
+
+      - name: Deploy to Firebase Hosting
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ github.workspace }}/firebase-sa.json
+        run: |
+          echo '${{ secrets.FIREBASE_SERVICE_ACCOUNT_SITEOS_APP }}' > "$GOOGLE_APPLICATION_CREDENTIALS"
+          npx firebase-tools@latest deploy --only hosting --project siteos-app --non-interactive
+          rm -f "$GOOGLE_APPLICATION_CREDENTIALS"
+
+  deploy-api:
+    name: Trigger API deploy (Render)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Hit Render deploy hook
+        run: curl -fsS "${{ secrets.RENDER_DEPLOY_HOOK_URL }}"

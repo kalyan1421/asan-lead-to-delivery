@@ -50,8 +50,8 @@ services:
     # Migrations + RLS run on boot (forward-only, idempotent), then start the API.
     startCommand: pnpm db:deploy && pnpm db:rls && node apps/api/dist/main.js
     envVars:
-      - key: NODE_VERSION
-        value: "20"
+      - key: NODE_VERSION            # @supabase/supabase-js needs native WebSocket (Node 22+)
+        value: "22"
       - key: NODE_ENV
         value: production
       - key: API_PORT               # app reads API_PORT; 10000 is Render's default port
