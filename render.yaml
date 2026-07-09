@@ -8,7 +8,8 @@
 #   • The API sends email directly via Resend (no BullMQ queue).
 #   • The daily reminder scan is triggered by Supabase pg_cron, which POSTs
 #     /api/reminders/scan (gated by REMINDER_SCAN_SECRET). See DEPLOYMENT.md.
-#   • The Next.js frontend (apps/web) is deployed separately on Firebase App Hosting.
+#   • The Next.js frontend (apps/web) is a static export deployed separately on
+#     Firebase Hosting — the browser calls this API's origin directly (CORS).
 #   • Postgres stays on Supabase (ap-south-1 / Mumbai) — set DATABASE_URL / DIRECT_URL
 #     in the `asan-shared` env group.
 #
@@ -58,7 +59,7 @@ services:
       - key: WEB_URL                # used to build lead links in reminder emails
         sync: false
       - fromGroup: asan-shared
-      - key: CORS_ORIGINS           # set to the Firebase App Hosting domain(s), comma-separated
+      - key: CORS_ORIGINS           # set to the Firebase Hosting domain(s), comma-separated
         sync: false
       - key: SUPABASE_ANON_KEY
         sync: false

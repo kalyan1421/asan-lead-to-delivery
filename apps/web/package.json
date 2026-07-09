@@ -4,7 +4,7 @@
   "private": true,
   "description": "Asan Lead-to-Delivery — Next.js web app",
   "scripts": {
-    "dev": "next dev -p 3000",
+    "dev": "next dev",
     "build": "next build",
     "start": "next start -p 3000",
     "lint": "next lint"

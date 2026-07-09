@@ -2,6 +2,10 @@
 
 import { createClient } from './supabase/client';
 
+// Static export has no server, so the browser calls the API's origin directly
+// (no same-origin /api/* rewrite proxy). The API must allow this origin via CORS_ORIGINS.
+const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
+
 /** Browser fetch to the NestJS API, attaching the Supabase access token. */
 export async function apiClient<T>(path: string, init?: RequestInit): Promise<T> {
   const supabase = createClient();
@@ -9,7 +13,7 @@ export async function apiClient<T>(path: string, init?: RequestInit): Promise<T>
     data: { session },
   } = await supabase.auth.getSession();
 
-  const res = await fetch(`/api${path}`, {
+  const res = await fetch(`${API_BASE}/api${path}`, {
     ...init,
     headers: {
       'Content-Type': 'application/json',
@@ -45,7 +49,7 @@ export async function apiUpload<T>(path: string, formData: FormData): Promise<T>
     data: { session },
   } = await supabase.auth.getSession();
 
-  const res = await fetch(`/api${path}`, {
+  const res = await fetch(`${API_BASE}/api${path}`, {
     method: 'POST',
     headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {},
     body: formData,
@@ -71,7 +75,7 @@ export async function apiDownload(path: string, filename: string): Promise<void>
     data: { session },
   } = await supabase.auth.getSession();
 
-  const res = await fetch(`/api${path}`, {
+  const res = await fetch(`${API_BASE}/api${path}`, {
     headers: session?.access_token
       ? { Authorization: `Bearer ${session.access_token}` }
       : {},

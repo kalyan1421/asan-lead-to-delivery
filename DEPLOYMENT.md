@@ -1,14 +1,15 @@
 # Deployment — Firebase (frontend) + Render (API) + Supabase (DB + cron)
 
-A fully-free stack. The Next.js frontend runs on **Firebase App Hosting** (SSR on
-Cloud Run). The NestJS API runs on **Render** (free web service). Postgres +
+A fully-free stack. The Next.js frontend is a **static export** (`output: 'export'`)
+served by **Firebase Hosting** — no Cloud Run, no Cloud Build, no Blaze plan
+required. The NestJS API runs on **Render** (free web service). Postgres +
 Auth + the daily reminder cron all live on **Supabase** (ap-south-1 / Mumbai).
 There is **no Redis and no background worker** — the API sends email directly via
 Resend, and Supabase `pg_cron` triggers the daily reminder scan.
 
 ```
- Browser ──▶ Firebase App Hosting (apps/web, Next.js SSR on Cloud Run)
-                │  /api/* rewrite + server-component apiFetch → API_URL
+ Browser ──▶ Firebase Hosting (apps/web/out, static export)
+                │  browser calls the API directly (NEXT_PUBLIC_API_URL, CORS)
                 ▼
             Render: asan-api (NestJS) ──▶ Supabase Postgres
                 │                     └──▶ Resend (email, direct)
@@ -16,20 +17,28 @@ Resend, and Supabase `pg_cron` triggers the daily reminder scan.
    Supabase pg_cron ──POST /api/reminders/scan (x-cron-secret)──┘   02:30 UTC = 08:00 IST
 ```
 
+> The frontend has no server: auth guarding (redirect to `/login`) and all data
+> fetching happen client-side (`src/lib/api-client.ts`), calling the Render API's
+> origin directly. There is no `/api/*` rewrite proxy — the API's `CORS_ORIGINS`
+> must include the Firebase Hosting domain. Two routes have a dynamic id segment
+> (`/clients/[id]`, `/leads/[id]`); since static export can't pre-render every id,
+> each ships one build-time placeholder page and `firebase.json` rewrites any
+> `/clients/<anything>` or `/leads/<anything>` request to it — the client then
+> reads the real id from the URL at runtime via `useParams()`.
+
 ---
 
 ## Prerequisites
 
 - The `main` branch is pushed to `github.com/kalyan1421/asan-lead-to-delivery`.
-- A Render account and a Firebase project (on the **Blaze** plan — App Hosting
-  requires it; Cloud Run's free tier keeps internal-use traffic at ~$0), both
-  connected to that GitHub repo.
+- A Render account and a Firebase project (any plan — static Hosting is free,
+  no Blaze required), with the Firebase CLI logged in (`firebase login`).
 - Supabase project credentials: `DATABASE_URL`, `DIRECT_URL`, `SUPABASE_URL`,
   `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`.
 - A `RESEND_API_KEY` (for reminder / notification emails).
 
 > **Order matters:** deploy the **API on Render first** so you have its public URL,
-> then deploy the **frontend on Firebase** (it needs the API URL), then come back
+> then build the **frontend with that API URL** (Part 2), then come back
 > and set the API's `CORS_ORIGINS` to the Firebase domain and wire up `pg_cron`.
 
 ---
@@ -87,26 +96,35 @@ Resend, and Supabase `pg_cron` triggers the daily reminder scan.
 
 ---
 
-## Part 2 — Frontend on Firebase App Hosting
+## Part 2 — Frontend on Firebase Hosting (static export)
 
-1. Firebase Console → your project (on the **Blaze** plan) → **App Hosting → Get started**.
-2. **Connect** the GitHub repo `kalyan1421/asan-lead-to-delivery`, live branch `main`.
-3. Set **Root directory** = `apps/web`. Pick region **`asia-southeast1`** (Singapore,
-   nearest to the Render API so SSR → API calls stay fast).
-4. Edit [`apps/web/apphosting.yaml`](apps/web/apphosting.yaml) and replace the
-   placeholder values, then push (App Hosting reads config from the repo):
+The app is a static export (`output: 'export'` in `next.config.mjs`) — there's
+no server, so the browser calls the Render API's origin directly. Two routes
+(`/clients/[id]`, `/leads/[id]`) ship a single build-time placeholder page each;
+`firebase.json` rewrites any `/clients/<id>` or `/leads/<id>` request to it, and
+the client reads the real id from the URL via `useParams()` at runtime.
 
-   | Var | Value | Availability |
-   |-----|-------|--------------|
-   | `NEXT_PUBLIC_SUPABASE_URL` | `https://<ref>.supabase.co` | BUILD + RUNTIME |
-   | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | anon/publishable key | BUILD + RUNTIME |
-   | `API_URL` | Render API root **without** `/api`, e.g. `https://asan-api.onrender.com` | RUNTIME |
+1. Set `.firebaserc` default project to your Firebase project id (`firebase use <project-id>`).
+2. Fill in `apps/web/.env.local` (or CI env) with:
 
-5. App Hosting builds and deploys on every push to `main`. Copy the domain, e.g.
-   `https://asan-web--<project-id>.asia-southeast1.hosted.app`.
+   | Var | Value |
+   |-----|-------|
+   | `NEXT_PUBLIC_SUPABASE_URL` | `https://<ref>.supabase.co` |
+   | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | anon/publishable key |
+   | `NEXT_PUBLIC_API_URL` | Render API root **without** `/api`, e.g. `https://asan-api.onrender.com` |
 
-> `API_URL` is the API **root**. The app appends `/api` itself (server calls in
-> `src/lib/api.ts`, and the `/api/*` rewrite in `next.config.mjs`).
+   These are all baked into the static JS bundle at build time (`NEXT_PUBLIC_*`
+   vars are public — the Supabase anon key and API URL are meant to be).
+
+3. Build and deploy:
+   ```bash
+   pnpm --filter web build     # writes apps/web/out
+   firebase deploy --only hosting
+   ```
+4. Copy the Hosting URL, e.g. `https://<project-id>.web.app`.
+
+> Redeploys are a manual `build` + `firebase deploy --only hosting` (no GitHub
+> integration) — rerun both whenever `apps/web` changes or `NEXT_PUBLIC_API_URL` changes.
 
 ---
 
@@ -114,11 +132,12 @@ Resend, and Supabase `pg_cron` triggers the daily reminder scan.
 
 1. In Render → `asan-api` → **Environment**, set both to the Firebase domain:
    ```
-   CORS_ORIGINS = https://asan-web--<project-id>.asia-southeast1.hosted.app
-   WEB_URL      = https://asan-web--<project-id>.asia-southeast1.hosted.app
+   CORS_ORIGINS = https://<project-id>.web.app
+   WEB_URL      = https://<project-id>.web.app
    ```
    (Comma-separate `CORS_ORIGINS` to allow more than one, e.g. a custom domain.)
-   Save — the API redeploys.
+   Save — the API redeploys. This is required now — unlike a same-origin rewrite
+   proxy, the static frontend calls the API's origin directly from the browser.
 
 2. In **Supabase → Authentication → URL Configuration**, add the Firebase URL to
    **Site URL** / **Redirect URLs** so login redirects work.
@@ -157,11 +176,11 @@ Resend, and Supabase `pg_cron` triggers the daily reminder scan.
 
 ## Redeploys
 
-Both platforms **auto-deploy on push to `main`** (Render `autoDeploy: true`;
-Firebase App Hosting's GitHub integration). To change API infra (plan, env
+Render **auto-deploys on push to `main`** (`autoDeploy: true` in `render.yaml`).
+The frontend does **not** auto-deploy — it's a manual `pnpm --filter web build`
++ `firebase deploy --only hosting` (repeat Part 2, steps 3–4) whenever
+`apps/web` or `NEXT_PUBLIC_API_URL` changes. To change API infra (plan, env
 wiring), edit [`render.yaml`](render.yaml) and push — Render re-syncs the blueprint.
-To change frontend build/runtime config, edit [`apps/web/apphosting.yaml`](apps/web/apphosting.yaml)
-and push.
 
 ## Troubleshooting
 
@@ -174,6 +193,8 @@ and push.
 | Browser CORS error | `CORS_ORIGINS` doesn't exactly match the Firebase origin (scheme + host) |
 | First deploy — can't log in | `pnpm db:seed` not run yet (Part 1, step 4) |
 | Reminder-email links point at localhost | `WEB_URL` not updated to the Firebase domain (Part 3, step 1) |
+| `/clients/<id>` or `/leads/<id>` shows the wrong/blank data | `firebase.json` rewrites for that path missing, or the id isn't read from `useParams()` client-side |
+| Frontend changes don't show up after deploy | forgot to rerun `pnpm --filter web build` before `firebase deploy --only hosting` (no auto-deploy) |
 
 ---
 

@@ -1,6 +1,9 @@
-import { redirect } from 'next/navigation';
-import { createClient } from '@/lib/supabase/server';
-import { apiFetch } from '@/lib/api';
+'use client';
+
+import { useEffect, useState } from 'react';
+import { useRouter, usePathname } from 'next/navigation';
+import { createClient } from '@/lib/supabase/client';
+import { apiClient } from '@/lib/api-client';
 import { navForRole, type UserRole } from '@/lib/roles';
 import { SignOutButton } from './sign-out-button';
 import { AppShell } from './app-shell';
@@ -12,25 +15,52 @@ interface Me {
   role: UserRole;
 }
 
-export default async function AppLayout({
+export default function AppLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect('/login');
+  const router = useRouter();
+  const pathname = usePathname();
+  const [me, setMe] = useState<Me | null>(null);
+  const [provisionError, setProvisionError] = useState<string | null>(null);
+  const [checked, setChecked] = useState(false);
 
-  let me: Me | null = null;
-  let provisionError: string | null = null;
-  try {
-    me = await apiFetch<Me>('/auth/me');
-  } catch {
-    provisionError =
-      'Your team account is not provisioned yet. Ask an admin to add you, then sign in again.';
-  }
+  useEffect(() => {
+    let cancelled = false;
+
+    createClient()
+      .auth.getUser()
+      .then(async ({ data: { user } }) => {
+        if (cancelled) return;
+        if (!user) {
+          const url = new URL('/login', window.location.origin);
+          url.searchParams.set('redirect', pathname);
+          router.replace(url.pathname + url.search);
+          return;
+        }
+
+        try {
+          const result = await apiClient<Me>('/auth/me');
+          if (!cancelled) setMe(result);
+        } catch {
+          if (!cancelled) {
+            setProvisionError(
+              'Your team account is not provisioned yet. Ask an admin to add you, then sign in again.',
+            );
+          }
+        } finally {
+          if (!cancelled) setChecked(true);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  if (!checked) return null;
 
   if (!me) {
     return (

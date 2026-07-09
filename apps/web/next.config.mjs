@@ -1,11 +1,9 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
-  async rewrites() {
-    // Proxy /api/* to the NestJS API in dev (keeps same-origin cookies simple).
-    const apiUrl = process.env.API_URL ?? 'http://localhost:4000';
-    return [{ source: '/api/:path*', destination: `${apiUrl}/api/:path*` }];
-  },
+  // Static export for Firebase Hosting — no Node server, so no rewrites/middleware.
+  // The browser calls the API directly via NEXT_PUBLIC_API_URL (see lib/api-client.ts).
+  output: 'export',
 };
 
 export default nextConfig;

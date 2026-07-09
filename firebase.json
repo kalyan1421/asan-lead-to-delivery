@@ -1,0 +1,12 @@
+{
+  "hosting": {
+    "site": "asan-leads",
+    "public": "apps/web/out",
+    "cleanUrls": true,
+    "trailingSlash": false,
+    "rewrites": [
+      { "source": "/clients/**", "destination": "/clients/placeholder.html" },
+      { "source": "/leads/**", "destination": "/leads/placeholder.html" }
+    ]
+  }
+}
