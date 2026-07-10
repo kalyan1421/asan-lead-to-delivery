@@ -120,7 +120,7 @@ export class RemindersService {
         await this.mail.send({
           to: lead.owner.email,
           subject: `${label}: ${lead.name}`,
-          text: `Hi ${lead.owner.fullName},\n\n${label} for lead "${lead.name}".\n\nOpen: ${process.env.WEB_URL ?? 'http://localhost:3000'}/leads/${lead.id}`,
+          text: `Hi ${lead.owner.fullName},\n\n${label} for lead "${lead.name}".\n\nOpen: ${process.env.WEB_URL ?? 'http://localhost:1212'}/leads/${lead.id}`,
         });
       }
       notified++;

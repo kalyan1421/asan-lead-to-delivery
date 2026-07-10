@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { apiClient } from '@/lib/api-client';
 import { Skeleton } from '@/components/skeleton';
+import { PageHeader } from '@/components/page-header';
+import { EmptyState } from '@/components/empty-state';
 import { LEAD_STATUSES, STATUS_COLOR, TEMP_COLOR, type Lead, type LeadStatus } from '@/lib/types';
 
 export default function BoardPage() {
@@ -18,15 +20,17 @@ export default function BoardPage() {
 
   return (
     <div className="px-8 py-8">
-      <div className="mb-6 flex items-center justify-between">
-        <h1 className="font-display text-3xl font-semibold tracking-tight text-ink">Pipeline</h1>
-        <Link
-          href="/leads"
-          className="rounded-lg border border-line px-3 py-2 text-sm text-ink-soft transition-colors hover:bg-surface-sunken"
-        >
-          List view
-        </Link>
-      </div>
+      <PageHeader
+        title="Pipeline"
+        actions={
+          <Link
+            href="/leads"
+            className="rounded-lg border border-line px-3 py-2 text-sm text-ink-soft transition-colors hover:bg-surface-sunken"
+          >
+            List view
+          </Link>
+        }
+      />
 
       {error && <p className="mb-4 text-sm text-brick">{error}</p>}
 
@@ -74,9 +78,7 @@ export default function BoardPage() {
                   ))
                 )}
                 {board && items.length === 0 && (
-                  <p className="rounded-lg border border-dashed border-line p-3 text-center text-xs text-ink-faint">
-                    Empty
-                  </p>
+                  <EmptyState variant="inline" message="Empty" />
                 )}
               </div>
             </div>

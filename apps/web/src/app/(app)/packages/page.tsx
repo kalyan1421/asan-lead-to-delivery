@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiClient } from '@/lib/api-client';
 import { Modal } from '@/components/modal';
+import { PageHeader } from '@/components/page-header';
+import { EmptyState } from '@/components/empty-state';
 import { SkeletonCardGrid } from '@/components/skeleton';
 import { DM_SERVICES, gstBreakdown, inr, type Package } from '@/lib/types';
 
@@ -47,18 +49,18 @@ export default function PackagesPage() {
 
   return (
     <div className="px-8 py-8">
-      <div className="mb-6 flex items-center justify-between">
-        <div>
-          <h1 className="font-display text-3xl font-semibold tracking-tight text-ink">Packages</h1>
-          <p className="text-sm text-ink-soft">{packages.length} pricing tiers</p>
-        </div>
-        <button
-          onClick={() => setModalOpen(true)}
-          className="rounded-lg bg-rust px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-rust-dark"
-        >
-          + New package
-        </button>
-      </div>
+      <PageHeader
+        title="Packages"
+        subtitle={`${packages.length} pricing tiers`}
+        actions={
+          <button
+            onClick={() => setModalOpen(true)}
+            className="rounded-lg bg-rust px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-rust-dark"
+          >
+            + New package
+          </button>
+        }
+      />
 
       {error && (
         <div className="mb-4 rounded-lg bg-brick-bg px-4 py-3 text-sm text-brick">{error}</div>
@@ -70,7 +72,18 @@ export default function PackagesPage() {
       {loading ? (
         <SkeletonCardGrid />
       ) : packages.length === 0 ? (
-        <p className="text-ink-faint">No packages yet.</p>
+        <EmptyState
+          message="No packages yet."
+          hint="Create a pricing tier to speed up deal setup — picking one prefills the amount and services."
+          action={
+            <button
+              onClick={() => setModalOpen(true)}
+              className="rounded-lg bg-rust px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-rust-dark"
+            >
+              + New package
+            </button>
+          }
+        />
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {packages.map((p) => (

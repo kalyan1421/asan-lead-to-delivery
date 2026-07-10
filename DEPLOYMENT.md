@@ -64,8 +64,8 @@ Resend, and Supabase `pg_cron` triggers the daily reminder scan.
 
    | Key | Value |
    |-----|-------|
-   | `WEB_URL` | leave as `http://localhost:3000` for now; update to the Firebase domain after Part 2 (used in reminder-email links) |
-   | `CORS_ORIGINS` | leave as `http://localhost:3000` for now; update after Part 2 |
+   | `WEB_URL` | leave as `http://localhost:1212` for now; update to the Firebase domain after Part 2 (used in reminder-email links) |
+   | `CORS_ORIGINS` | leave as `http://localhost:1212` for now; update after Part 2 |
    | `SUPABASE_ANON_KEY` | anon/publishable key |
    | `SUPABASE_JWT_SECRET` | only if your project still uses the legacy HS256 secret — otherwise leave blank (JWKS is auto-derived from `SUPABASE_URL`) |
 

@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { ROLE_LABEL, type NavItem, type UserRole } from '@/lib/roles';
 import { SignOutButton } from './sign-out-button';
 import { NotificationBell } from './notification-bell';
@@ -16,9 +17,12 @@ export function AppShell({
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const pathname = usePathname();
 
   return (
-    <div className="flex min-h-screen">
+    // Fixed-viewport app frame: the page itself never scrolls, so the sidebar
+    // stays a full screen-height column while only <main> scrolls internally.
+    <div className="flex h-screen overflow-hidden">
       {open && (
         <div
           className="fixed inset-0 z-40 bg-ink/40 md:hidden"
@@ -47,22 +51,26 @@ export function AppShell({
             <CloseIcon />
           </button>
         </div>
-        <nav className="flex-1 space-y-0.5 px-3 py-4">
-          {nav.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              onClick={() => setOpen(false)}
-              className="flex items-center justify-between rounded-lg px-3 py-2 text-sm text-ink-soft transition-colors hover:bg-rust-light/40 hover:text-rust-dark"
-            >
-              <span>{item.label}</span>
-              {item.phase > 0 && (
-                <span className="rounded bg-surface-sunken px-1.5 py-0.5 font-mono text-[10px] text-ink-faint">
-                  P{item.phase}
-                </span>
-              )}
-            </Link>
-          ))}
+        <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-4">
+          {nav.map((item) => {
+            const active =
+              pathname === item.href || pathname.startsWith(`${item.href}/`);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={() => setOpen(false)}
+                aria-current={active ? 'page' : undefined}
+                className={`flex items-center rounded-lg px-3 py-2 text-sm transition-colors ${
+                  active
+                    ? 'bg-rust-light/60 font-medium text-rust-dark'
+                    : 'text-ink-soft hover:bg-rust-light/40 hover:text-rust-dark'
+                }`}
+              >
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
         </nav>
         <div className="border-t border-line px-5 py-4">
           <p className="text-sm font-medium text-ink">{me.fullName}</p>
@@ -83,7 +91,14 @@ export function AppShell({
           <div className="flex-1" />
           <NotificationBell />
         </header>
-        <main className="flex-1 overflow-auto bg-paper">{children}</main>
+        <main className="flex-1 overflow-auto bg-paper">
+          {/* Keyed on the route path so each screen replays a gentle enter
+              animation on navigation — but not on same-route query changes
+              (filters, tabs), which keep pathname stable. */}
+          <div key={pathname} className="animate-enter">
+            {children}
+          </div>
+        </main>
       </div>
     </div>
   );

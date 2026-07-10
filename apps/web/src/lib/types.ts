@@ -304,10 +304,14 @@ export const STATUS_COLOR: Record<LeadStatus, string> = {
   LOST: 'bg-brick-bg text-brick',
 };
 
+// Temperature pills are outlined (not solid-filled like status pills) so the
+// two never read as the same thing when they sit in adjacent columns — even
+// where they share a hue with a status, the ring makes "temperature" its own
+// visual family.
 export const TEMP_COLOR: Record<LeadTemperature, string> = {
-  HOT: 'bg-rust-light text-rust-dark',
-  WARM: 'bg-gold-bg text-gold',
-  COLD: 'bg-teal-bg text-teal',
+  HOT: 'border border-rust/40 bg-rust-light/40 text-rust-dark',
+  WARM: 'border border-gold/40 bg-gold-bg/40 text-gold',
+  COLD: 'border border-teal/40 bg-teal-bg/40 text-teal',
 };
 
 // ── Project team: 4 fixed role slots per deal ───────────────────────
