@@ -54,7 +54,18 @@ export default function AppLayout({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  if (!checked) return null;
+  if (!checked) {
+    return (
+      <main
+        className="flex min-h-screen flex-col items-center justify-center gap-4 px-4"
+        role="status"
+        aria-live="polite"
+      >
+        <span className="h-8 w-8 animate-spin rounded-full border-2 border-line border-t-gold" />
+        <p className="text-sm text-ink-faint">Loading your workspace…</p>
+      </main>
+    );
+  }
 
   if (!me) {
     return (
