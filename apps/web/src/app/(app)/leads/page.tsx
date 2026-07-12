@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { apiClient, apiUpload } from '@/lib/api-client';
 import { Skeleton } from '@/components/skeleton';
+import { Modal } from '@/components/modal';
+import { PageHeader } from '@/components/page-header';
 import {
   LEAD_STATUSES,
   STATUS_COLOR,
@@ -17,6 +19,7 @@ import {
 } from '@/lib/types';
 import { DateRangeFilter, type DateRange } from '@/components/date-range-filter';
 import { ContactActions } from '@/components/contact-actions';
+import { EmptyState } from '@/components/empty-state';
 
 function fmtDate(d?: string | null): string {
   if (!d) return '—';
@@ -96,38 +99,38 @@ export default function LeadsPage() {
 
   return (
     <div className="px-8 py-8">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-display text-3xl font-semibold tracking-tight text-ink">Leads</h1>
-          <p className="text-sm text-ink-soft">{leads.length} shown</p>
-        </div>
-        <div className="flex gap-2">
-          <Link
-            href="/leads/board"
-            className="rounded-lg border border-line px-3 py-2 text-sm text-ink-soft transition-colors hover:bg-surface-sunken"
-          >
-            Board view
-          </Link>
-          <button
-            onClick={() => setImportOpen(true)}
-            className="rounded-lg border border-line px-3 py-2 text-sm text-ink-soft transition-colors hover:bg-surface-sunken"
-          >
-            Import
-          </button>
-          <button
-            onClick={() => setModalOpen(true)}
-            className="rounded-lg bg-rust px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-rust-dark"
-          >
-            + New Lead
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        title="Leads"
+        subtitle={`${leads.length} shown`}
+        actions={
+          <>
+            <Link
+              href="/leads/board"
+              className="rounded-lg border border-line px-3 py-2 text-sm text-ink-soft transition-colors hover:bg-surface-sunken"
+            >
+              Board view
+            </Link>
+            <button
+              onClick={() => setImportOpen(true)}
+              className="rounded-lg border border-line px-3 py-2 text-sm text-ink-soft transition-colors hover:bg-surface-sunken"
+            >
+              Import
+            </button>
+            <button
+              onClick={() => setModalOpen(true)}
+              className="rounded-lg bg-rust px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-rust-dark"
+            >
+              + New Lead
+            </button>
+          </>
+        }
+      />
 
-      <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
         {statCards.map((c) => (
-          <div key={c.label} className="rounded-xl border border-line bg-surface p-4">
+          <div key={c.label} className="rounded-xl border border-line bg-surface px-4 py-3">
             <p className="text-xs text-ink-soft">{c.label}</p>
-            <p className={`mt-1 font-display text-2xl font-semibold ${c.tone}`}>
+            <p className={`mt-0.5 font-display text-2xl font-semibold ${c.tone}`}>
               {c.value ?? '—'}
             </p>
           </div>
@@ -171,12 +174,6 @@ export default function LeadsPage() {
             {s === 'ALL' ? 'All' : s.replace('_', ' ')}
           </button>
         ))}
-        <input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search name / email / phone"
-          className="input ml-auto w-64 !py-1.5"
-        />
       </div>
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -212,6 +209,12 @@ export default function LeadsPage() {
             Clear
           </button>
         )}
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search name / email / phone"
+          className="input ml-auto w-64 !py-1.5"
+        />
       </div>
 
       {error && (
@@ -247,8 +250,11 @@ export default function LeadsPage() {
                 ))
               ) : leads.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-10 text-center text-ink-faint">
-                    No leads yet.
+                  <td colSpan={7} className="p-0">
+                    <EmptyState
+                      message="No leads yet."
+                      hint="Add your first lead or import an existing list to start tracking your pipeline."
+                    />
                   </td>
                 </tr>
               ) : (
@@ -258,7 +264,17 @@ export default function LeadsPage() {
                     onClick={() => router.push(`/leads/${lead.id}`)}
                     className="cursor-pointer border-t border-line transition-colors hover:bg-surface-sunken/60"
                   >
-                    <td className="px-4 py-3 font-medium text-ink whitespace-nowrap">{lead.name}</td>
+                    <td className="px-4 py-3 font-medium text-ink whitespace-nowrap">
+                      {/* Anchors the row for keyboard/screen-reader users — the
+                          row's onClick still handles mouse clicks anywhere. */}
+                      <Link
+                        href={`/leads/${lead.id}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="text-ink hover:text-rust"
+                      >
+                        {lead.name}
+                      </Link>
+                    </td>
                     <td className="px-4 py-3">
                       <ContactActions phone={lead.contactPhone} email={lead.contactEmail} />
                     </td>
@@ -362,8 +378,7 @@ function ImportLeadsModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 px-4">
-      <div className="w-full max-w-md rounded-xl bg-surface p-6 shadow-xl">
+    <Modal onClose={onClose} className="w-full max-w-md rounded-xl bg-surface p-6 shadow-xl">
         <h2 className="mb-4 font-display text-lg font-semibold text-ink">Import leads</h2>
         <p className="mb-3 text-sm text-ink-soft">
           Upload a .csv or .xlsx with a header row. Required columns: <code>name</code>,{' '}
@@ -421,8 +436,7 @@ function ImportLeadsModal({
             {uploading ? 'Importing…' : 'Import'}
           </button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }
 
@@ -463,8 +477,7 @@ function NewLeadModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 px-4">
-      <div className="w-full max-w-lg rounded-xl bg-surface p-6 shadow-xl">
+    <Modal onClose={onClose} className="w-full max-w-lg rounded-xl bg-surface p-6 shadow-xl">
         <h2 className="mb-4 font-display text-lg font-semibold text-ink">New Lead</h2>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Name *" className="col-span-2">
@@ -528,8 +541,7 @@ function NewLeadModal({
             {saving ? 'Saving…' : 'Create'}
           </button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }
 

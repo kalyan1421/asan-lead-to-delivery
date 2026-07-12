@@ -13,19 +13,18 @@ export interface NavItem {
   label: string;
   href: string;
   roles: UserRole[]; // roles that can see this item
-  phase: number; // which build phase delivers it
 }
 
 export const NAV: NavItem[] = [
-  { label: 'Dashboard', href: '/dashboard', roles: ['ADMIN', 'LEAD_MANAGER', 'AD_MANAGER', 'SOCIAL_HANDLER', 'CREATIVE'], phase: 0 },
-  { label: 'Leads', href: '/leads', roles: ['ADMIN', 'LEAD_MANAGER', 'AD_MANAGER', 'SOCIAL_HANDLER'], phase: 1 },
-  { label: 'Clients', href: '/clients', roles: ['ADMIN', 'LEAD_MANAGER'], phase: 2 },
-  { label: 'Delivery', href: '/delivery', roles: ['ADMIN', 'LEAD_MANAGER', 'AD_MANAGER', 'SOCIAL_HANDLER'], phase: 3 },
-  { label: 'Calendar', href: '/calendar', roles: ['ADMIN', 'SOCIAL_HANDLER', 'CREATIVE'], phase: 3 },
-  { label: 'Reports', href: '/reports', roles: ['ADMIN', 'LEAD_MANAGER', 'AD_MANAGER', 'SOCIAL_HANDLER'], phase: 1 },
-  { label: 'Team', href: '/team', roles: ['ADMIN'], phase: 0 },
-  { label: 'Packages', href: '/packages', roles: ['ADMIN'], phase: 0 },
-  { label: 'My Portal', href: '/portal', roles: ['CLIENT'], phase: 4 },
+  { label: 'Dashboard', href: '/dashboard', roles: ['ADMIN', 'LEAD_MANAGER', 'AD_MANAGER', 'SOCIAL_HANDLER', 'CREATIVE'] },
+  { label: 'Leads', href: '/leads', roles: ['ADMIN', 'LEAD_MANAGER', 'AD_MANAGER', 'SOCIAL_HANDLER'] },
+  { label: 'Clients', href: '/clients', roles: ['ADMIN', 'LEAD_MANAGER'] },
+  { label: 'Delivery', href: '/delivery', roles: ['ADMIN', 'LEAD_MANAGER', 'AD_MANAGER', 'SOCIAL_HANDLER'] },
+  { label: 'Calendar', href: '/calendar', roles: ['ADMIN', 'SOCIAL_HANDLER', 'CREATIVE'] },
+  { label: 'Reports', href: '/reports', roles: ['ADMIN', 'LEAD_MANAGER', 'AD_MANAGER', 'SOCIAL_HANDLER'] },
+  { label: 'Team', href: '/team', roles: ['ADMIN'] },
+  { label: 'Packages', href: '/packages', roles: ['ADMIN'] },
+  { label: 'My Portal', href: '/portal', roles: ['CLIENT'] },
 ];
 
 export function navForRole(role: UserRole): NavItem[] {

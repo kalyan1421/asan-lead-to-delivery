@@ -16,7 +16,7 @@ login broken). For feature/architecture context see [`README.md`](README.md) and
 | App | Tech | Port | Role |
 |---|---|---|---|
 | `apps/api` | NestJS (REST) | `4000` | Business logic, Prisma/Postgres, Supabase Auth verification, enqueues jobs |
-| `apps/web` | Next.js (App Router) | `3000` | UI, Supabase browser/SSR auth, proxies `/api/*` → API |
+| `apps/web` | Next.js (App Router) | `1212` | UI, Supabase browser/SSR auth, proxies `/api/*` → API |
 | `apps/worker` | BullMQ processors + cron | *(none — background process)* | Daily reminder scan (08:00 IST), sends emails via Resend |
 
 Shared dependencies: **Postgres** via Prisma (local: dockerized; staging/prod: Supabase
@@ -61,7 +61,7 @@ docker compose up -d   # local Postgres (:5434) + Redis (:6380) — do this firs
 pnpm install
 pnpm dev                # runs api, web, worker in parallel (pnpm --filter "./apps/*" dev)
 ```
-Individually: `pnpm --filter api dev` (nest watch, :4000) · `pnpm --filter web dev` (next dev, :3000)
+Individually: `pnpm --filter api dev` (nest watch, :4000) · `pnpm --filter web dev` (next dev, :1212)
 · `pnpm --filter worker dev` (ts-node-dev, no port).
 
 First-time setup against a fresh `docker compose up -d`, run once:
@@ -75,7 +75,7 @@ pnpm db:seed      # creates the first ADMIN (from ADMIN_EMAIL)
 ```bash
 pnpm build                          # builds api, web, worker
 pnpm --filter api start             # node dist/main.js   (:4000)
-pnpm --filter web start             # next start -p 3000
+pnpm --filter web start             # next start -p 1212
 pnpm --filter worker start          # node dist/main.js   (background)
 ```
 The three apps are plain Node processes. On a persistent host they run under **PM2** using
@@ -83,10 +83,10 @@ The three apps are plain Node processes. On a persistent host they run under **P
 behind **Caddy** ([`Caddyfile`](Caddyfile)) which terminates HTTPS and proxies to the web app:
 ```bash
 pnpm build
-pm2 start ecosystem.config.cjs      # api (:4000, localhost) · worker · web (127.0.0.1:3000)
+pm2 start ecosystem.config.cjs      # api (:4000, localhost) · worker · web (127.0.0.1:1212)
 pm2 save && pm2 startup             # persist across reboots (run the printed command once)
 ```
-Only the web app is public: Caddy → `127.0.0.1:3000`, and the web app proxies `/api/*` to the
+Only the web app is public: Caddy → `127.0.0.1:1212`, and the web app proxies `/api/*` to the
 API on localhost — the API and worker never listen on a public interface. There is no
 CI/CD pipeline yet; deploys run via [`scripts/deploy.sh`](scripts/deploy.sh) (see §5).
 
@@ -107,7 +107,7 @@ CI/CD pipeline yet; deploys run via [`scripts/deploy.sh`](scripts/deploy.sh) (se
 | API liveness | `curl http://localhost:4000/api/health` | `{"status":"ok","service":"asan-lead-to-delivery-api"}` |
 | API readiness (DB) | `curl http://localhost:4000/api/health/ready` | `{"status":"ok","db":"up"}` (degraded → `db:"down"` = Postgres unreachable) |
 | API docs (sanity the app booted) | open `http://localhost:4000/api/docs` | Swagger UI loads |
-| Web | open `http://localhost:3000/login` | Login page renders |
+| Web | open `http://localhost:1212/login` | Login page renders |
 | Worker | check process logs | `[worker] reminders ready`, `[worker] notifications ready`, `[worker] online` |
 | Docker deps up | `docker compose ps` | both `asan-ltd-postgres` and `asan-ltd-redis` show `healthy` |
 | Redis reachability (local) | `docker exec asan-ltd-redis redis-cli ping` (or `redis-cli -u $REDIS_URL ping`) | `PONG` |

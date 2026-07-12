@@ -313,7 +313,7 @@ function ConvertModal({
   }
 
   return (
-    <Modal onClose={onClose} className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-surface p-6 shadow-xl">
+    <Modal onClose={onClose} className="w-full max-w-lg rounded-xl bg-surface p-6 shadow-xl">
         <h2 className="mb-4 font-display text-lg font-semibold text-ink">Convert to client</h2>
         <div className="grid grid-cols-2 gap-3">
           <label className="col-span-2 text-sm">

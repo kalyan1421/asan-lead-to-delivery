@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { apiClient, apiDownload } from '@/lib/api-client';
 import { DateRangeFilter, type DateRange } from '@/components/date-range-filter';
 import { LeadHeatmap } from '@/components/lead-heatmap';
+import { PageHeader } from '@/components/page-header';
 import { Skeleton, SkeletonDetailPage } from '@/components/skeleton';
 import { STATUS_COLOR, type HeatmapDay, type LeadsFunnel, type LeadsReport } from '@/lib/types';
 
@@ -49,28 +50,28 @@ export default function ReportsPage() {
 
   return (
     <div className="px-8 py-8">
-      <div className="flex items-start justify-between">
-        <div>
-          <h1 className="font-display text-3xl font-semibold tracking-tight text-ink">Reports</h1>
-          <p className="mt-1 text-sm text-ink-soft">Lead funnel and 8-week trend.</p>
-        </div>
-        <div className="flex gap-2">
-          <button
-            onClick={() => apiDownload('/reports/leads/export.xlsx', 'asan-leads-report.xlsx')}
-            className="rounded-lg border border-line px-3 py-2 text-sm font-medium text-ink-soft transition-colors hover:bg-surface-sunken"
-          >
-            Export Excel
-          </button>
-          <button
-            onClick={() => apiDownload('/reports/leads/export.pdf', 'asan-leads-report.pdf')}
-            className="rounded-lg border border-line px-3 py-2 text-sm font-medium text-ink-soft transition-colors hover:bg-surface-sunken"
-          >
-            Export PDF
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        title="Reports"
+        subtitle="Lead funnel and 8-week trend."
+        actions={
+          <>
+            <button
+              onClick={() => apiDownload('/reports/leads/export.xlsx', 'asan-leads-report.xlsx')}
+              className="rounded-lg border border-line px-3 py-2 text-sm font-medium text-ink-soft transition-colors hover:bg-surface-sunken"
+            >
+              Export Excel
+            </button>
+            <button
+              onClick={() => apiDownload('/reports/leads/export.pdf', 'asan-leads-report.pdf')}
+              className="rounded-lg border border-line px-3 py-2 text-sm font-medium text-ink-soft transition-colors hover:bg-surface-sunken"
+            >
+              Export PDF
+            </button>
+          </>
+        }
+      />
 
-      <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
         <Stat label="Total leads" value={report.total} />
         <Stat label="Converted" value={report.converted} />
         <Stat label="Conversion rate" value={`${report.conversionRate}%`} />
@@ -81,7 +82,11 @@ export default function ReportsPage() {
         <h2 className="mb-4 text-sm font-semibold text-ink">
           New leads vs conversions (8 weeks)
         </h2>
-        <div className="flex items-end gap-3" style={{ height: 160 }}>
+        <div className="flex items-end gap-3" style={{ height: 160 }} role="img"
+          aria-label={`New leads versus conversions over ${report.series.length} weeks: ${report.series
+            .map((s) => `week of ${s.weekStart}, ${s.newLeads} new, ${s.conversions} converted`)
+            .join('; ')}.`}
+        >
           {report.series.map((s) => (
             <div key={s.weekStart} className="flex flex-1 flex-col items-center gap-1">
               <div className="flex w-full items-end justify-center gap-1" style={{ height: 120 }}>

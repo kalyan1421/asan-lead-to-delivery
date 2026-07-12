@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { apiClient } from '@/lib/api-client';
 import { Skeleton, SkeletonStatCards } from '@/components/skeleton';
+import { PageHeader } from '@/components/page-header';
 import type { DmEngagement, LeadStats, ReminderItem, TechProject } from '@/lib/types';
 
 const TERMINAL_STATUSES = new Set(['delivered']);
@@ -19,6 +20,9 @@ export default function DashboardPage() {
   const [error, setError] = useState<string | null>(null);
   const [activeTech, setActiveTech] = useState<TechProject[]>([]);
   const [activeDm, setActiveDm] = useState<DmEngagement[]>([]);
+  // Delivery loads on its own track (below), so the Active-projects panel must
+  // wait for *this* flag — not `stats` — before it can claim "nothing active".
+  const [deliveryLoaded, setDeliveryLoaded] = useState(false);
 
   useEffect(() => {
     Promise.all([
@@ -38,6 +42,7 @@ export default function DashboardPage() {
     ]).then(([t, d]) => {
       if (t.status === 'fulfilled') setActiveTech(t.value.filter((p) => !TERMINAL_STATUSES.has(p.status)));
       if (d.status === 'fulfilled') setActiveDm(d.value.filter((e) => !TERMINAL_STATUSES.has(e.status)));
+      setDeliveryLoaded(true);
     });
   }, []);
 
@@ -67,12 +72,11 @@ export default function DashboardPage() {
 
   return (
     <div className="px-8 py-8">
-      <h1 className="font-display text-3xl font-semibold tracking-tight text-ink">Dashboard</h1>
-      <p className="mt-1 text-sm text-ink-soft">Your pipeline at a glance.</p>
+      <PageHeader title="Dashboard" subtitle="Your pipeline at a glance." />
 
-      {error && <p className="mt-4 text-sm text-brick">{error}</p>}
+      {error && <p className="mb-4 text-sm text-brick">{error}</p>}
 
-      <div className="mt-6">
+      <div>
         {stats ? (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {cards.map((c) => (
@@ -105,7 +109,7 @@ export default function DashboardPage() {
               <Skeleton className="h-8 w-full" />
             </div>
           ) : reminders.length === 0 ? (
-            <p className="text-sm text-ink-faint">Nothing due. 🎉</p>
+            <p className="text-sm text-ink-faint">Nothing due right now.</p>
           ) : (
             <ul className="space-y-2">
               {reminders.slice(0, 8).map((r) => (
@@ -129,13 +133,13 @@ export default function DashboardPage() {
         <div className="rounded-xl border border-line bg-surface p-5">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-sm font-semibold text-ink">
-              Active projects {stats ? `(${activeTech.length + activeDm.length})` : ''}
+              Active projects {deliveryLoaded ? `(${activeTech.length + activeDm.length})` : ''}
             </h2>
             <Link href="/delivery" className="text-xs font-medium text-rust hover:underline">
               View all →
             </Link>
           </div>
-          {!stats ? (
+          {!deliveryLoaded ? (
             <div className="space-y-2">
               <Skeleton className="h-8 w-full" />
               <Skeleton className="h-8 w-full" />

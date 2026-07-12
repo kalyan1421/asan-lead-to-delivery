@@ -184,9 +184,9 @@ Booted the full stack against **local Postgres** (Supabase used only for auth):
 - `prisma migrate dev` → 13 tables · `db:seed` → ADMIN + 4 sample team members
 - **API** :4000 — `/api/health/ready` → `{db: up}`, all routes mapped, auth guard returns 401 unauth ✓
 - **Worker** — connected to Redis, `notifications` + `reminders` queues ready, daily cron scheduled ✓
-- **Web** :3000 — login page renders ✓
+- **Web** :1212 — login page renders ✓
 - Env: `apps/api/.env` + `apps/worker/.env` point to `postgresql://kalyan@localhost:5432/asan_lead_to_delivery`; Supabase pooler URI is commented in for the production switch.
-- **To finish login test:** create a Supabase Auth user matching `ADMIN_EMAIL` (dashboard → Authentication → Users → Add user, auto-confirm), then sign in at http://localhost:3000/login — first login JIT-links the auth_id.
+- **To finish login test:** create a Supabase Auth user matching `ADMIN_EMAIL` (dashboard → Authentication → Users → Add user, auto-confirm), then sign in at http://localhost:1212/login — first login JIT-links the auth_id.
 
 ### Run it
 ```bash
@@ -197,7 +197,7 @@ pnpm db:generate
 pnpm db:migrate           # creates tables
 pnpm db:rls               # applies RLS policies (optional in dev)
 pnpm db:seed              # seeds first ADMIN by ADMIN_EMAIL
-pnpm dev                  # api :4000 · web :3000 · worker
+pnpm dev                  # api :4000 · web :1212 · worker
 ```
 
 ---

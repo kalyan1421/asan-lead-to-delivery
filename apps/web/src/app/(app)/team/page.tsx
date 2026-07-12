@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiClient } from '@/lib/api-client';
 import { Skeleton } from '@/components/skeleton';
+import { Modal } from '@/components/modal';
+import { PageHeader } from '@/components/page-header';
+import { EmptyState } from '@/components/empty-state';
 import { ROLE_LABEL } from '@/lib/roles';
 import type { TeamMember, TeamRole } from '@/lib/types';
 
@@ -69,18 +72,18 @@ export default function TeamPage() {
 
   return (
     <div className="px-8 py-8">
-      <div className="mb-6 flex items-center justify-between">
-        <div>
-          <h1 className="font-display text-3xl font-semibold tracking-tight text-ink">Team</h1>
-          <p className="text-sm text-ink-soft">{members.length} members</p>
-        </div>
-        <button
-          onClick={() => setModalOpen(true)}
-          className="rounded-lg bg-rust px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-rust-dark"
-        >
-          + Add member
-        </button>
-      </div>
+      <PageHeader
+        title="Team"
+        subtitle={`${members.length} members`}
+        actions={
+          <button
+            onClick={() => setModalOpen(true)}
+            className="rounded-lg bg-rust px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-rust-dark"
+          >
+            + Add member
+          </button>
+        }
+      />
 
       {error && (
         <div className="mb-4 rounded-lg bg-brick-bg px-4 py-3 text-sm text-brick">{error}</div>
@@ -114,8 +117,11 @@ export default function TeamPage() {
               ))
             ) : members.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-4 py-10 text-center text-ink-faint">
-                  No team members yet.
+                <td colSpan={6} className="p-0">
+                  <EmptyState
+                    message="No team members yet."
+                    hint="Add your teammates so they can sign in and pick up leads and delivery work."
+                  />
                 </td>
               </tr>
             ) : (
@@ -225,8 +231,7 @@ function NewMemberModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 px-4">
-      <div className="w-full max-w-md rounded-xl bg-surface p-6 shadow-xl">
+    <Modal onClose={onClose} className="w-full max-w-md rounded-xl bg-surface p-6 shadow-xl">
         <h2 className="mb-4 font-display text-lg font-semibold text-ink">Add team member</h2>
         <p className="mb-4 text-sm text-ink-soft">
           This creates their record in the system. They still need to sign up (or have an
@@ -284,8 +289,7 @@ function NewMemberModal({
             {saving ? 'Saving…' : 'Add member'}
           </button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }
 
@@ -333,8 +337,7 @@ function EditMemberModal({
   const isPending = member.email.startsWith('pending.');
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 px-4">
-      <div className="w-full max-w-md rounded-xl bg-surface p-6 shadow-xl">
+    <Modal onClose={onClose} className="w-full max-w-md rounded-xl bg-surface p-6 shadow-xl">
         <h2 className="mb-4 font-display text-lg font-semibold text-ink">Edit team member</h2>
         {isPending && (
           <p className="mb-4 rounded-lg bg-gold-bg p-2 text-xs text-gold">
@@ -389,7 +392,6 @@ function EditMemberModal({
             {saving ? 'Saving…' : 'Save changes'}
           </button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

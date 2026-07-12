@@ -12,6 +12,9 @@ import {
 } from '@/lib/types';
 import { DateRangeFilter, type DateRange } from '@/components/date-range-filter';
 import { SkeletonCardGrid } from '@/components/skeleton';
+import { Modal } from '@/components/modal';
+import { PageHeader } from '@/components/page-header';
+import { EmptyState } from '@/components/empty-state';
 
 export default function CalendarPage() {
   return (
@@ -94,20 +97,18 @@ function CalendarBoard() {
 
   return (
     <div className="px-8 py-8">
-      <div className="mb-6 flex items-center justify-between">
-        <div>
-          <h1 className="font-display text-3xl font-semibold tracking-tight text-ink">
-            Content Calendar
-          </h1>
-          <p className="text-sm text-ink-soft">{entries.length} posts</p>
-        </div>
-        <button
-          onClick={() => setModalOpen(true)}
-          className="rounded-lg bg-rust px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-rust-dark"
-        >
-          + New post
-        </button>
-      </div>
+      <PageHeader
+        title="Content Calendar"
+        subtitle={`${entries.length} posts`}
+        actions={
+          <button
+            onClick={() => setModalOpen(true)}
+            className="rounded-lg bg-rust px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-rust-dark"
+          >
+            + New post
+          </button>
+        }
+      />
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <select
@@ -186,11 +187,7 @@ function CalendarBoard() {
                     </select>
                   </div>
                 ))}
-                {items.length === 0 && (
-                  <p className="rounded-lg border border-dashed border-line p-3 text-center text-xs text-ink-faint">
-                    Empty
-                  </p>
-                )}
+                {items.length === 0 && <EmptyState variant="inline" message="Empty" />}
               </div>
             </div>
           );
@@ -255,8 +252,7 @@ function NewPostModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 px-4">
-      <div className="w-full max-w-md rounded-xl bg-surface p-6 shadow-xl">
+    <Modal onClose={onClose} className="w-full max-w-md rounded-xl bg-surface p-6 shadow-xl">
         <h2 className="mb-4 font-display text-lg font-semibold text-ink">New content post</h2>
         <div className="space-y-3">
           <label className="block text-sm">
@@ -299,7 +295,6 @@ function NewPostModal({
             {saving ? 'Saving…' : 'Create'}
           </button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

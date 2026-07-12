@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { apiClient } from '@/lib/api-client';
 import { Skeleton } from '@/components/skeleton';
+import { PageHeader } from '@/components/page-header';
+import { EmptyState } from '@/components/empty-state';
 import { inr, type Client, type LeadTrack } from '@/lib/types';
 import { DateRangeFilter, inDateRange, type DateRange } from '@/components/date-range-filter';
 
@@ -46,15 +48,14 @@ export default function ClientsPage() {
 
   return (
     <div className="px-8 py-8">
-      <h1 className="font-display text-3xl font-semibold tracking-tight text-ink">Clients</h1>
-      <p className="mt-1 text-sm text-ink-soft">
-        {filtered.length}
-        {filtersActive ? ` of ${clients.length}` : ''} clients
-      </p>
+      <PageHeader
+        title="Clients"
+        subtitle={`${filtered.length}${filtersActive ? ` of ${clients.length}` : ''} clients`}
+      />
 
-      {error && <p className="mt-4 text-sm text-brick">{error}</p>}
+      {error && <p className="mb-4 text-sm text-brick">{error}</p>}
 
-      <div className="mt-6 mb-4 flex flex-wrap items-center gap-2">
+      <div className="mb-4 flex flex-wrap items-center gap-2">
         <input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
@@ -111,10 +112,23 @@ export default function ClientsPage() {
                 ))
               ) : filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-10 text-center text-ink-faint">
-                    {clients.length === 0
-                      ? 'No clients yet. Convert a positive lead to create one.'
-                      : 'No clients match these filters.'}
+                  <td colSpan={6} className="p-0">
+                    {clients.length === 0 ? (
+                      <EmptyState
+                        message="No clients yet."
+                        hint="Convert a positive lead to create your first client and open a deal."
+                        action={
+                          <Link
+                            href="/leads?status=POSITIVE"
+                            className="rounded-lg border border-line px-3 py-2 text-sm font-medium text-ink-soft transition-colors hover:bg-surface-sunken"
+                          >
+                            View positive leads →
+                          </Link>
+                        }
+                      />
+                    ) : (
+                      <EmptyState message="No clients match these filters." />
+                    )}
                   </td>
                 </tr>
               ) : (
@@ -129,9 +143,15 @@ export default function ClientsPage() {
                         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-rust-light font-display text-xs font-semibold text-rust-dark">
                           {c.companyName.slice(0, 2).toUpperCase()}
                         </span>
-                        <span className="whitespace-nowrap font-medium text-ink">
+                        {/* Focusable anchor for keyboard/SR users; the row's
+                            onClick still covers mouse clicks across all cells. */}
+                        <Link
+                          href={`/clients/${c.id}`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="whitespace-nowrap font-medium text-ink hover:text-rust"
+                        >
                           {c.companyName}
-                        </span>
+                        </Link>
                       </div>
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap text-ink-soft">{c.industry ?? '—'}</td>
