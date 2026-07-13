@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { LeadStatus, LeadTemperature, LeadTrack } from '@prisma/client';
 import {
+  IsArray,
   IsDateString,
   IsEnum,
   IsNotEmpty,
@@ -34,6 +35,12 @@ export class CreateLeadDto {
   @IsOptional()
   @IsString()
   requirementNote?: string;
+
+  @ApiPropertyOptional({ type: [String], description: 'Service keys (DM_SERVICES / TECH_SERVICES)' })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  services?: string[];
 
   @ApiProperty({ enum: LeadTrack })
   @IsEnum(LeadTrack)
@@ -80,6 +87,12 @@ export class UpdateLeadDto {
   @IsOptional()
   @IsString()
   requirementNote?: string;
+
+  @ApiPropertyOptional({ type: [String], description: 'Service keys (DM_SERVICES / TECH_SERVICES)' })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  services?: string[];
 
   @ApiPropertyOptional({ enum: LeadTrack })
   @IsOptional()

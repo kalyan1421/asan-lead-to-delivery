@@ -9,6 +9,8 @@ import { Modal } from '@/components/modal';
 import { PageHeader } from '@/components/page-header';
 import {
   LEAD_STATUSES,
+  servicesForTrack,
+  SOURCE_OPTIONS,
   STATUS_COLOR,
   TEMP_COLOR,
   type Lead,
@@ -36,9 +38,11 @@ const EMPTY_FORM = {
   temperature: 'WARM',
   contactPhone: '',
   contactEmail: '',
-  source: '',
+  sourcePreset: '',
+  sourceCustom: '',
   nextActionDate: '',
   requirementNote: '',
+  services: [] as string[],
 };
 
 export default function LeadsPage() {
@@ -453,21 +457,38 @@ function NewLeadModal({
   const set = (field: keyof typeof EMPTY_FORM) => (e: { target: { value: string } }) =>
     setForm((f) => ({ ...f, [field]: e.target.value }));
 
+  function changeTrack(t: string) {
+    const valid = new Set(servicesForTrack(t as LeadTrack).map((s) => s.key));
+    setForm((f) => ({ ...f, track: t, services: f.services.filter((k) => valid.has(k)) }));
+  }
+
+  function toggleService(key: string) {
+    setForm((f) => ({
+      ...f,
+      services: f.services.includes(key)
+        ? f.services.filter((k) => k !== key)
+        : [...f.services, key],
+    }));
+  }
+
   async function save() {
     setSaving(true);
     setError(null);
     try {
-      const payload: Record<string, string> = { name: form.name, track: form.track };
+      const source =
+        form.sourcePreset === 'OTHER' ? form.sourceCustom.trim() : form.sourcePreset;
+      const payload: Record<string, unknown> = { name: form.name, track: form.track };
       for (const k of [
         'temperature',
         'contactPhone',
         'contactEmail',
-        'source',
         'nextActionDate',
         'requirementNote',
       ] as const) {
         if (form[k].trim()) payload[k] = form[k].trim();
       }
+      if (source) payload.source = source;
+      if (form.services.length) payload.services = form.services;
       await apiClient('/leads', { method: 'POST', body: JSON.stringify(payload) });
       onCreated();
     } catch (e) {
@@ -484,7 +505,11 @@ function NewLeadModal({
             <input className="input" value={form.name} onChange={set('name')} />
           </Field>
           <Field label="Track *">
-            <select className="input" value={form.track} onChange={set('track')}>
+            <select
+              className="input"
+              value={form.track}
+              onChange={(e) => changeTrack(e.target.value)}
+            >
               <option value="TECH">Tech</option>
               <option value="DIGITAL_MARKETING">Digital Marketing</option>
             </select>
@@ -502,9 +527,55 @@ function NewLeadModal({
           <Field label="Email">
             <input className="input" value={form.contactEmail} onChange={set('contactEmail')} />
           </Field>
-          <Field label="Source">
-            <input className="input" value={form.source} onChange={set('source')} />
-          </Field>
+          <div>
+            <label className="block text-sm">
+              <span className="mb-1 block font-medium text-ink">Source</span>
+              <select
+                className="input"
+                value={form.sourcePreset}
+                onChange={(e) => setForm((f) => ({ ...f, sourcePreset: e.target.value }))}
+              >
+                <option value="">Select a source…</option>
+                {SOURCE_OPTIONS.map((o) => (
+                  <option key={o} value={o}>
+                    {o}
+                  </option>
+                ))}
+                <option value="OTHER">Other…</option>
+              </select>
+            </label>
+            {form.sourcePreset === 'OTHER' && (
+              <input
+                className="input mt-2"
+                value={form.sourceCustom}
+                onChange={(e) => setForm((f) => ({ ...f, sourceCustom: e.target.value }))}
+                placeholder="Type the source"
+              />
+            )}
+          </div>
+          <div className="col-span-2">
+            <span className="mb-1 block text-sm font-medium text-ink">Services</span>
+            <div className="flex flex-wrap gap-1.5">
+              {servicesForTrack(form.track as LeadTrack).map((s) => {
+                const active = form.services.includes(s.key);
+                return (
+                  <button
+                    key={s.key}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => toggleService(s.key)}
+                    className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                      active
+                        ? 'border-moss/50 bg-moss-bg text-moss'
+                        : 'border-line bg-surface text-ink-soft hover:border-moss/40'
+                    }`}
+                  >
+                    {s.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
           <Field label="Next action date *">
             <input
               type="date"

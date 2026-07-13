@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import {
   LeadStatus,
   ReminderEntityType,
@@ -7,6 +7,7 @@ import {
 import { AuthUser } from '../auth/auth.types';
 import { PrismaService } from '../prisma/prisma.service';
 import { MailService } from '../common/mail.service';
+import { CreateReminderDto } from './reminders.dto';
 
 const ACTIVE_STATUSES: LeadStatus[] = [
   LeadStatus.NEW,
@@ -58,6 +59,55 @@ export class RemindersService {
   }
 
   /**
+   * User-authored typed reminders for one lead — pending, soonest first. Only
+   * hand-scheduled reminders (type set); the date-only auto scan reminder is
+   * already represented by the lead's next-action date, so it's excluded here.
+   */
+  async listForLead(user: AuthUser, leadId: string) {
+    void user; // controller is role-gated; reminders aren't per-user-scoped on a lead
+    return this.prisma.reminder.findMany({
+      where: {
+        entityType: ReminderEntityType.LEAD,
+        entityId: leadId,
+        status: ReminderStatus.PENDING,
+        type: { not: null },
+      },
+      orderBy: [{ dueDate: 'asc' }, { dueAt: 'asc' }],
+      take: 100,
+    });
+  }
+
+  /** Schedule a typed reminder on a lead, assigned to the current user. */
+  async create(user: AuthUser, dto: CreateReminderDto) {
+    const lead = await this.prisma.lead.findUnique({
+      where: { id: dto.leadId },
+      select: { id: true },
+    });
+    if (!lead) throw new NotFoundException('Lead not found');
+
+    return this.prisma.reminder.create({
+      data: {
+        entityType: ReminderEntityType.LEAD,
+        entityId: dto.leadId,
+        type: dto.type,
+        title: dto.title?.trim() || null,
+        note: dto.note?.trim() || null,
+        dueDate: new Date(dto.dueDate),
+        dueAt: dto.dueAt ? new Date(dto.dueAt) : null,
+        assignedToId: user.id,
+      },
+    });
+  }
+
+  /** Remove one of the current user's reminders. */
+  async remove(user: AuthUser, id: string): Promise<{ count: number }> {
+    const { count } = await this.prisma.reminder.deleteMany({
+      where: { id, assignedToId: user.id },
+    });
+    return { count };
+  }
+
+  /**
    * Daily reminder scan (TDD §6.3): every active lead whose next_action_date is
    * due (<= today) generates an in-app notification + email to its owner, and a
    * Reminder row (deduped per due-date so re-runs don't pile up).
@@ -87,13 +137,15 @@ export class RemindersService {
       const overdue = lead.nextActionDate.getTime() < today.getTime();
       const label = overdue ? 'Overdue follow-up' : 'Follow-up due today';
 
-      // Dedupe the Reminder row on (lead, due-date).
+      // Dedupe the auto Reminder row on (lead, due-date). Scoped to type = null
+      // so a user's hand-scheduled reminder on the same date doesn't suppress it.
       const existing = await this.prisma.reminder.findFirst({
         where: {
           entityType: ReminderEntityType.LEAD,
           entityId: lead.id,
           dueDate: lead.nextActionDate,
           status: ReminderStatus.PENDING,
+          type: null,
         },
       });
       if (!existing) {

@@ -40,6 +40,7 @@ export interface Lead {
   contactEmail?: string | null;
   source?: string | null;
   requirementNote?: string | null;
+  services?: string[];
   track: LeadTrack;
   status: LeadStatus;
   temperature: LeadTemperature;
@@ -87,6 +88,20 @@ export interface ReminderItem {
   entityId: string;
   dueDate: string;
   lead?: { id: string; name: string; status: LeadStatus } | null;
+}
+
+export type ReminderType = 'CALL' | 'MESSAGE' | 'MEETING' | 'EMAIL' | 'TASK';
+export type ReminderStatus = 'PENDING' | 'SENT' | 'DONE';
+
+/** A hand-scheduled reminder attached to a lead (GET /reminders?leadId=). */
+export interface LeadReminder {
+  id: string;
+  type: ReminderType;
+  title?: string | null;
+  note?: string | null;
+  dueDate: string;
+  dueAt?: string | null;
+  status: ReminderStatus;
 }
 
 export interface LeadsReport {
@@ -253,6 +268,48 @@ export const DM_SERVICES: { key: string; label: string }[] = [
   { key: 'geo', label: 'GEO' },
   { key: 'aeo', label: 'AEO' },
   { key: 'creatives_shoots', label: 'Creatives & Shoots' },
+];
+
+// Starter Tech services — edit freely as the offering firms up.
+export const TECH_SERVICES: { key: string; label: string }[] = [
+  { key: 'website', label: 'Website' },
+  { key: 'web_app', label: 'Web App' },
+  { key: 'mobile_app', label: 'Mobile App' },
+  { key: 'ecommerce', label: 'E-commerce' },
+  { key: 'ui_ux', label: 'UI/UX Design' },
+  { key: 'custom_software', label: 'Custom Software' },
+  { key: 'crm_erp', label: 'CRM / ERP' },
+  { key: 'integrations', label: 'API / Integrations' },
+  { key: 'maintenance', label: 'Maintenance / Support' },
+  { key: 'devops', label: 'Hosting / DevOps' },
+];
+
+/** Services offered for a track — drives the selectable chips on a lead. */
+export function servicesForTrack(track: LeadTrack): { key: string; label: string }[] {
+  return track === 'TECH' ? TECH_SERVICES : DM_SERVICES;
+}
+
+const SERVICE_LABELS: Record<string, string> = Object.fromEntries(
+  [...DM_SERVICES, ...TECH_SERVICES].map((s) => [s.key, s.label]),
+);
+
+/** Human label for a stored service key (falls back to the raw key). */
+export function serviceLabel(key: string): string {
+  return SERVICE_LABELS[key] ?? key;
+}
+
+// Preset lead sources for the Source dropdown; "Other" reveals a free-text box.
+export const SOURCE_OPTIONS = [
+  'Referral',
+  'Walk-in',
+  'Instagram',
+  'Facebook',
+  'Google / Search',
+  'WhatsApp',
+  'Website',
+  'Cold call',
+  'Event / Expo',
+  'Handwritten notes',
 ];
 
 // Digital marketing package tiers — admin-managed (see /packages), fetched

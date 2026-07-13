@@ -87,6 +87,17 @@ enum ReminderStatus {
   DONE
 }
 
+/// User-authored reminder intent. A NULL type marks an auto reminder raised by
+/// the daily scan (a shadow of lead.next_action_date); a non-null type is a
+/// reminder a user scheduled by hand.
+enum ReminderType {
+  CALL
+  MESSAGE
+  MEETING
+  EMAIL
+  TASK
+}
+
 // ─────────────────────────────── Models ───────────────────────────────
 
 /// Team members. Backed by Supabase Auth: `authId` = Supabase auth user uid,
@@ -126,6 +137,9 @@ model Lead {
   contactEmail   String?         @map("contact_email")
   source         String?
   requirementNote String?        @map("requirement_note")
+  // Service keys the lead is interested in (DM_SERVICES / TECH_SERVICES on the
+  // web). Track-scoped in the UI; stored flat here.
+  services       String[]        @default([])
   track          LeadTrack
   status         LeadStatus      @default(NEW)
   temperature    LeadTemperature @default(WARM)
@@ -328,6 +342,12 @@ model Reminder {
   entityType   ReminderEntityType @map("entity_type")
   entityId     String             @map("entity_id") @db.Uuid
   dueDate      DateTime           @map("due_date") @db.Date
+  // Optional precise time for user-scheduled reminders (e.g. a 3pm meeting);
+  // null for date-only reminders and every auto scan reminder.
+  dueAt        DateTime?          @map("due_at")
+  type         ReminderType?
+  title        String?
+  note         String?
   status       ReminderStatus     @default(PENDING)
   assignedToId String?            @map("assigned_to") @db.Uuid
   createdAt    DateTime           @default(now()) @map("created_at")
@@ -337,6 +357,7 @@ model Reminder {
 
   @@index([status, dueDate])
   @@index([assignedToId])
+  @@index([entityType, entityId])
   @@map("reminders")
 }
 

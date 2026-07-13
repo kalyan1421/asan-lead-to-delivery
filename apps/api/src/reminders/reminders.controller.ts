@@ -1,5 +1,7 @@
 import {
+  Body,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
   Headers,
@@ -7,11 +9,13 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthUser } from '../auth/auth.types';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { Public } from '../auth/public.decorator';
+import { CreateReminderDto, ListRemindersQuery } from './reminders.dto';
 import { RemindersService } from './reminders.service';
 
 @ApiTags('reminders')
@@ -23,6 +27,27 @@ export class RemindersController {
   @ApiOperation({ summary: 'My pending reminders' })
   mine(@CurrentUser() user: AuthUser) {
     return this.reminders.listMine(user);
+  }
+
+  @Get()
+  @ApiOperation({ summary: "A lead's hand-scheduled reminders" })
+  list(@CurrentUser() user: AuthUser, @Query() q: ListRemindersQuery) {
+    return this.reminders.listForLead(user, q.leadId ?? '');
+  }
+
+  @Post()
+  @ApiOperation({ summary: 'Schedule a typed reminder on a lead' })
+  create(@CurrentUser() user: AuthUser, @Body() dto: CreateReminderDto) {
+    return this.reminders.create(user, dto);
+  }
+
+  @Delete(':id')
+  @ApiOperation({ summary: 'Delete one of my reminders' })
+  remove(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<{ count: number }> {
+    return this.reminders.remove(user, id);
   }
 
   @Patch(':id/done')

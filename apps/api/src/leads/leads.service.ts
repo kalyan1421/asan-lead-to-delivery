@@ -178,6 +178,7 @@ export class LeadsService {
         contactEmail: dto.contactEmail,
         source: dto.source,
         requirementNote: dto.requirementNote,
+        services: dto.services ?? [],
         track: dto.track,
         temperature: dto.temperature,
         nextActionDate: new Date(dto.nextActionDate),
