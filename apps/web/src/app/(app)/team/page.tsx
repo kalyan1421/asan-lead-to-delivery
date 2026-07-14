@@ -18,7 +18,7 @@ const ROLES: TeamRole[] = [
   'CLIENT',
 ];
 
-const EMPTY_FORM = { fullName: '', email: '', role: 'LEAD_MANAGER' as TeamRole };
+const EMPTY_FORM = { fullName: '', email: '', role: 'LEAD_MANAGER' as TeamRole, password: '' };
 
 export default function TeamPage() {
   const [members, setMembers] = useState<TeamMember[]>([]);
@@ -211,16 +211,21 @@ function NewMemberModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const password = form.password.trim();
+  const passwordTooShort = password.length > 0 && password.length < 8;
+
   async function save() {
     setSaving(true);
     setError(null);
     try {
+      const pw = form.password.trim();
       await apiClient('/users', {
         method: 'POST',
         body: JSON.stringify({
           fullName: form.fullName.trim(),
           email: form.email.trim().toLowerCase(),
           role: form.role,
+          ...(pw ? { password: pw } : {}),
         }),
       });
       onCreated();
@@ -234,9 +239,9 @@ function NewMemberModal({
     <Modal onClose={onClose} className="w-full max-w-md rounded-xl bg-surface p-6 shadow-xl">
         <h2 className="mb-4 font-display text-lg font-semibold text-ink">Add team member</h2>
         <p className="mb-4 text-sm text-ink-soft">
-          This creates their record in the system. They still need to sign up (or have an
-          account created) in Supabase Auth with the same email — their first login links the
-          two automatically.
+          Set a password to create their login immediately — they can sign in right away.
+          Leave it blank to just provision the record; their first Supabase Auth login with
+          the same email links the two automatically.
         </p>
         <div className="space-y-3">
           <label className="block text-sm">
@@ -270,6 +275,22 @@ function NewMemberModal({
               ))}
             </select>
           </label>
+          <label className="block text-sm">
+            <span className="mb-1 block font-medium text-ink">Password</span>
+            <input
+              type="password"
+              autoComplete="new-password"
+              className="input"
+              placeholder="Optional — min 8 characters"
+              value={form.password}
+              onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
+            />
+            {passwordTooShort && (
+              <span className="mt-1 block text-xs text-brick">
+                Password must be at least 8 characters.
+              </span>
+            )}
+          </label>
         </div>
 
         {error && <p className="mt-3 text-sm text-brick">{error}</p>}
@@ -282,7 +303,7 @@ function NewMemberModal({
             Cancel
           </button>
           <button
-            disabled={saving || !form.fullName.trim() || !form.email.trim()}
+            disabled={saving || !form.fullName.trim() || !form.email.trim() || passwordTooShort}
             onClick={save}
             className="rounded-lg bg-rust px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-rust-dark disabled:opacity-60"
           >
@@ -305,8 +326,12 @@ function EditMemberModal({
   const [fullName, setFullName] = useState(member.fullName);
   const [email, setEmail] = useState(member.email);
   const [role, setRole] = useState<TeamRole>(member.role);
+  const [password, setPassword] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const pw = password.trim();
+  const passwordTooShort = pw.length > 0 && pw.length < 8;
 
   async function save() {
     setSaving(true);
@@ -325,6 +350,12 @@ function EditMemberModal({
         await apiClient(`/users/${member.id}/role`, {
           method: 'PATCH',
           body: JSON.stringify({ role }),
+        });
+      }
+      if (pw) {
+        await apiClient(`/users/${member.id}/password`, {
+          method: 'PATCH',
+          body: JSON.stringify({ password: pw }),
         });
       }
       onSaved();
@@ -373,6 +404,22 @@ function EditMemberModal({
               ))}
             </select>
           </label>
+          <label className="block text-sm">
+            <span className="mb-1 block font-medium text-ink">New password</span>
+            <input
+              type="password"
+              autoComplete="new-password"
+              className="input"
+              placeholder="Leave blank to keep unchanged"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            <span className={`mt-1 block text-xs ${passwordTooShort ? 'text-brick' : 'text-ink-soft'}`}>
+              {passwordTooShort
+                ? 'Password must be at least 8 characters.'
+                : 'Sets their login password. Creates the login if they haven’t signed in yet.'}
+            </span>
+          </label>
         </div>
 
         {error && <p className="mt-3 text-sm text-brick">{error}</p>}
@@ -385,7 +432,7 @@ function EditMemberModal({
             Cancel
           </button>
           <button
-            disabled={saving || !fullName.trim() || !email.trim()}
+            disabled={saving || !fullName.trim() || !email.trim() || passwordTooShort}
             onClick={save}
             className="rounded-lg bg-rust px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-rust-dark disabled:opacity-60"
           >

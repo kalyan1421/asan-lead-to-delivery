@@ -5,11 +5,15 @@ import {
 } from '@nestjs/common';
 import { Prisma, User } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { SupabaseAdminService } from '../common/supabase-admin.service';
 import { CreateUserDto, UpdateUserDetailsDto } from './users.dto';
 
 @Injectable()
 export class UsersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly supabaseAdmin: SupabaseAdminService,
+  ) {}
 
   findAll(): Promise<User[]> {
     return this.prisma.user.findMany({ orderBy: { createdAt: 'asc' } });
@@ -21,12 +25,24 @@ export class UsersService {
     return user;
   }
 
-  /** ADMIN provisions a team member by email; they log in via Supabase and get JIT-linked. */
+  /**
+   * ADMIN provisions a team member by email. Without a password they log in via
+   * Supabase and get JIT-linked on first login; with a password we create the
+   * Supabase Auth login up front and store the resulting authId immediately.
+   */
   async create(dto: CreateUserDto): Promise<User> {
     const email = dto.email.toLowerCase();
+    const authId = dto.password
+      ? await this.supabaseAdmin.ensureUserWithPassword(email, dto.password)
+      : undefined;
     try {
       return await this.prisma.user.create({
-        data: { fullName: dto.fullName, email, role: dto.role },
+        data: {
+          fullName: dto.fullName,
+          email,
+          role: dto.role,
+          ...(authId ? { authId } : {}),
+        },
       });
     } catch (err) {
       if (
@@ -37,6 +53,20 @@ export class UsersService {
       }
       throw err;
     }
+  }
+
+  /**
+   * ADMIN sets/resets a member's login password. Provisions the Supabase Auth
+   * login on the fly if the member hasn't logged in yet, stamping the authId.
+   */
+  async setPassword(id: string, password: string): Promise<User> {
+    const user = await this.findOne(id);
+    const authId = await this.supabaseAdmin.ensureUserWithPassword(
+      user.email,
+      password,
+    );
+    if (user.authId === authId) return user;
+    return this.prisma.user.update({ where: { id }, data: { authId } });
   }
 
   /** ADMIN edits a team member's name/email (e.g. swapping in a real address for a placeholder). */
