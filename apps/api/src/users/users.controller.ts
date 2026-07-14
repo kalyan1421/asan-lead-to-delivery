@@ -16,6 +16,7 @@ import {
   CreateUserDto,
   SetActiveDto,
   SetClientDto,
+  SetPasswordDto,
   UpdateMeDto,
   UpdateRoleDto,
   UpdateUserDetailsDto,
@@ -90,6 +91,16 @@ export class UsersController {
     @Body() dto: SetActiveDto,
   ): Promise<User> {
     return this.users.setActive(id, dto.active);
+  }
+
+  @Patch(':id/password')
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: "Set / reset a member's login password (ADMIN)" })
+  setPassword(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: SetPasswordDto,
+  ): Promise<User> {
+    return this.users.setPassword(id, dto.password);
   }
 
   @Patch(':id/client')
