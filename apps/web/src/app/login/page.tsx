@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
+import { warmApi } from '@/lib/api-client';
 
 export default function LoginPage() {
   return (
@@ -25,6 +26,9 @@ function LoginForm() {
 
   // Already signed in? Skip the form (mirrors the old middleware's redirect).
   useEffect(() => {
+    // Start the API booting while the user types — see warmApi().
+    warmApi();
+
     createClient()
       .auth.getUser()
       .then(({ data: { user } }) => {

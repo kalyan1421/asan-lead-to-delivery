@@ -21,6 +21,21 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * Nudges the API awake without waiting for it, and without caring if it fails.
+ *
+ * The free Render instance spins down after 15 minutes idle and takes ~30-60s
+ * to boot. Firing this the moment someone lands on the login page means the
+ * container is usually already up by the time they finish typing a password,
+ * so the cold start overlaps with something they were doing anyway instead of
+ * being a wait they sit through afterwards.
+ */
+export function warmApi(): void {
+  void fetch(`${API_BASE}/api/health`, { cache: 'no-store' }).catch(() => {
+    /* the point is the request, not the answer */
+  });
+}
+
 /** Browser fetch to the NestJS API, attaching the Supabase access token. */
 export async function apiClient<T>(path: string, init?: RequestInit): Promise<T> {
   const supabase = createClient();
