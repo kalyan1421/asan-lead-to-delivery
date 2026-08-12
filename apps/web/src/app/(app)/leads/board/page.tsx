@@ -6,7 +6,14 @@ import { apiClient } from '@/lib/api-client';
 import { Skeleton } from '@/components/skeleton';
 import { PageHeader } from '@/components/page-header';
 import { EmptyState } from '@/components/empty-state';
-import { LEAD_STATUSES, STATUS_COLOR, TEMP_COLOR, type Lead, type LeadStatus } from '@/lib/types';
+import {
+  LEAD_STATUSES,
+  STATUS_COLOR,
+  TEMP_COLOR,
+  trackLabel,
+  type Lead,
+  type LeadStatus,
+} from '@/lib/types';
 
 export default function BoardPage() {
   const [board, setBoard] = useState<Record<LeadStatus, Lead[]> | null>(null);
@@ -71,7 +78,7 @@ export default function BoardPage() {
                       </span>
                     </div>
                     <p className="mt-1 text-xs text-ink-soft">
-                      {lead.track === 'TECH' ? 'Tech' : 'Digital Mktg'} ·{' '}
+                      {trackLabel(lead.track)} ·{' '}
                       {lead.owner?.fullName ?? 'Unassigned'}
                     </p>
                   </Link>

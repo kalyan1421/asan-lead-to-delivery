@@ -1,8 +1,22 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { Lead, LeadStatus, LeadTemperature, LeadTrack, Prisma, UserRole } from '@prisma/client';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  Lead,
+  LeadStatus,
+  LeadTemperature,
+  LeadTrack,
+  Prisma,
+  ReminderEntityType,
+  UserRole,
+} from '@prisma/client';
 import ExcelJS from 'exceljs';
 import { Readable } from 'stream';
 import { AuthUser } from '../auth/auth.types';
+import { endOfDayInTz, startOfDayInTz } from '../common/tz';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -59,7 +73,12 @@ export class LeadsService {
     const where: Prisma.LeadWhereInput = { ...this.scopeWhere(user) };
 
     if (q.status) where.status = q.status;
-    if (q.track) where.track = q.track;
+    // Filtering by one track has to include the BOTH leads — they want that
+    // service line too, so leaving them out hides real pipeline.
+    if (q.track) {
+      where.track =
+        q.track === LeadTrack.BOTH ? LeadTrack.BOTH : { in: [q.track, LeadTrack.BOTH] };
+    }
     if (q.temperature) where.temperature = q.temperature;
     if (q.ownerId && this.canAssignOthers(user)) where.ownerId = q.ownerId;
 
@@ -76,10 +95,18 @@ export class LeadsService {
       where.nextActionDate = null;
     }
 
+    // Whole days in the business timezone, not UTC — otherwise a lead created
+    // at 02:00 IST falls outside a filter for that same day.
     if (q.createdFrom || q.createdTo) {
       where.createdAt = {};
-      if (q.createdFrom) where.createdAt.gte = new Date(`${q.createdFrom}T00:00:00.000Z`);
-      if (q.createdTo) where.createdAt.lte = new Date(`${q.createdTo}T23:59:59.999Z`);
+      if (q.createdFrom) where.createdAt.gte = startOfDayInTz(q.createdFrom);
+      if (q.createdTo) where.createdAt.lte = endOfDayInTz(q.createdTo);
+    }
+
+    if (q.updatedFrom || q.updatedTo) {
+      where.updatedAt = {};
+      if (q.updatedFrom) where.updatedAt.gte = startOfDayInTz(q.updatedFrom);
+      if (q.updatedTo) where.updatedAt.lte = endOfDayInTz(q.updatedTo);
     }
 
     if (q.search) {
@@ -161,7 +188,7 @@ export class LeadsService {
           orderBy: { createdAt: 'desc' },
           include: { loggedBy: { select: { id: true, fullName: true } } },
         },
-        client: { select: { id: true } },
+        client: { select: { id: true, companyName: true } },
       },
     });
     if (!lead) throw new NotFoundException('Lead not found');
@@ -283,12 +310,65 @@ export class LeadsService {
     return updated;
   }
 
+  /**
+   * Hard-deletes a lead in any status, including CONVERTED — the whole branch
+   * below it goes with it. Two things don't happen on their own:
+   *  - clients.lead_id is ON DELETE RESTRICT, so a converted lead's Client must
+   *    be deleted first, in the same transaction. Everything under the client
+   *    (deals → tech projects / DM engagements → social accounts, calendar
+   *    entries, SOW docs, project members) cascades at the DB level from there;
+   *    portal users just have their client_id nulled.
+   *  - reminders are polymorphic (entity_type + entity_id, no FK), so every
+   *    reminder pointing at the lead or anything under it has to be swept by
+   *    hand or it survives as an orphan the daily scan still picks up.
+   */
   async remove(user: AuthUser, id: string): Promise<{ id: string }> {
     if (!this.canAssignOthers(user)) {
       throw new ForbiddenException('Not allowed to delete leads');
     }
     await this.findOne(user, id);
-    await this.prisma.lead.delete({ where: { id } });
+
+    const client = await this.prisma.client.findUnique({
+      where: { leadId: id },
+      select: {
+        id: true,
+        deals: {
+          select: {
+            id: true,
+            techProject: { select: { id: true } },
+            dmEngagement: { select: { id: true, calendarEntries: { select: { id: true } } } },
+          },
+        },
+      },
+    });
+
+    const followupIds = (
+      await this.prisma.followup.findMany({ where: { leadId: id }, select: { id: true } })
+    ).map((f) => f.id);
+    const projectIds = (client?.deals ?? []).flatMap((d) =>
+      d.techProject ? [d.techProject.id] : [],
+    );
+    const calendarEntryIds = (client?.deals ?? []).flatMap(
+      (d) => d.dmEngagement?.calendarEntries.map((c) => c.id) ?? [],
+    );
+
+    await this.prisma.$transaction([
+      this.prisma.reminder.deleteMany({
+        where: {
+          OR: [
+            { entityType: ReminderEntityType.LEAD, entityId: id },
+            { entityType: ReminderEntityType.FOLLOWUP, entityId: { in: followupIds } },
+            { entityType: ReminderEntityType.PROJECT, entityId: { in: projectIds } },
+            {
+              entityType: ReminderEntityType.CALENDAR_ENTRY,
+              entityId: { in: calendarEntryIds },
+            },
+          ],
+        },
+      }),
+      ...(client ? [this.prisma.client.delete({ where: { id: client.id } })] : []),
+      this.prisma.lead.delete({ where: { id } }),
+    ]);
     return { id };
   }
 
@@ -340,7 +420,7 @@ export class LeadsService {
         if (!name) throw new Error('name is required');
         const trackRaw = cellText(row, trackCol)?.toUpperCase().replace(/\s+/g, '_');
         if (!trackRaw || !(trackRaw in LeadTrack)) {
-          throw new Error('track must be TECH or DIGITAL_MARKETING');
+          throw new Error('track must be TECH, DIGITAL_MARKETING or BOTH');
         }
         const tempRaw = cellText(row, headers['temperature'])?.toUpperCase();
         const nextActionRaw = cellText(row, headers['nextactiondate']);

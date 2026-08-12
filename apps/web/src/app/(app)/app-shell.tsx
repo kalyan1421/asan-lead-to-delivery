@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ROLE_LABEL, type NavItem, type UserRole } from '@/lib/roles';
+import { Skeleton } from '@/components/skeleton';
 import { SignOutButton } from './sign-out-button';
 import { NotificationBell } from './notification-bell';
 
@@ -13,7 +14,8 @@ export function AppShell({
   children,
 }: {
   nav: NavItem[];
-  me: { fullName: string; role: UserRole };
+  /** Null until /auth/me resolves — the frame renders without it. */
+  me: { fullName: string; role: UserRole } | null;
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -52,6 +54,14 @@ export function AppShell({
           </button>
         </div>
         <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-4">
+          {/* Which items a role sees isn't known until /auth/me lands, so hold
+              the shape rather than popping the sidebar in late. */}
+          {me === null &&
+            Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className="px-3 py-2.5">
+                <Skeleton className="h-3.5 w-24" />
+              </div>
+            ))}
           {nav.map((item) => {
             const active =
               pathname === item.href || pathname.startsWith(`${item.href}/`);
@@ -73,8 +83,17 @@ export function AppShell({
           })}
         </nav>
         <div className="border-t border-line px-5 py-4">
-          <p className="text-sm font-medium text-ink">{me.fullName}</p>
-          <p className="mb-2 text-xs text-ink-soft">{ROLE_LABEL[me.role]}</p>
+          {me ? (
+            <>
+              <p className="text-sm font-medium text-ink">{me.fullName}</p>
+              <p className="mb-2 text-xs text-ink-soft">{ROLE_LABEL[me.role]}</p>
+            </>
+          ) : (
+            <>
+              <Skeleton className="h-4 w-28" />
+              <Skeleton className="mb-2 mt-1.5 h-3 w-16" />
+            </>
+          )}
           <SignOutButton />
         </div>
       </aside>

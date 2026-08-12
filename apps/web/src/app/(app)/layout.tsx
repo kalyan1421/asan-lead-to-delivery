@@ -3,11 +3,50 @@
 import { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
-import { apiClient } from '@/lib/api-client';
+import { ApiError, apiClient } from '@/lib/api-client';
 import { navForRole } from '@/lib/roles';
 import { MeProvider, type Me } from '@/lib/use-me';
 import { SignOutButton } from './sign-out-button';
 import { AppShell } from './app-shell';
+
+/** Whether a stored session exists. Resolved locally, so it settles in ms. */
+type SessionState = 'unknown' | 'in' | 'out';
+
+const RETRY_DELAYS_MS = [2_000, 5_000, 10_000];
+
+/**
+ * Fetches the signed-in team member, retrying while the API is unreachable.
+ *
+ * A rejected token (401/403) is a real answer and gives up immediately. A
+ * network failure is not — on the free tier the API sleeps after 15 minutes,
+ * and the first request can die while the container boots. Reporting that as
+ * "your account isn't provisioned" sends people to an admin over a cold start.
+ */
+async function resolveMe(): Promise<
+  { ok: true; me: Me } | { ok: false; message: string }
+> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return { ok: true, me: await apiClient<Me>('/auth/me') };
+    } catch (e) {
+      if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
+        return {
+          ok: false,
+          message:
+            'Your team account is not provisioned yet. Ask an admin to add you, then sign in again.',
+        };
+      }
+      if (attempt >= RETRY_DELAYS_MS.length) {
+        return {
+          ok: false,
+          message:
+            "Couldn't reach the server. It may still be starting up — reload in a moment.",
+        };
+      }
+      await new Promise((r) => setTimeout(r, RETRY_DELAYS_MS[attempt]));
+    }
+  }
+}
 
 export default function AppLayout({
   children,
@@ -18,34 +57,39 @@ export default function AppLayout({
   const pathname = usePathname();
   const [me, setMe] = useState<Me | null>(null);
   const [provisionError, setProvisionError] = useState<string | null>(null);
-  const [checked, setChecked] = useState(false);
+  const [session, setSession] = useState<SessionState>('unknown');
 
   useEffect(() => {
     let cancelled = false;
 
+    // getSession() reads the persisted session from local storage — no network
+    // — so the shell can paint immediately. This used to be getUser(), which
+    // round-trips to Supabase, and the whole app then waited on /auth/me before
+    // rendering anything. On a cold-starting API that meant a blank spinner for
+    // the entire boot rather than a visible, loading workspace.
     createClient()
-      .auth.getUser()
-      .then(async ({ data: { user } }) => {
+      .auth.getSession()
+      .then(({ data: { session } }) => {
         if (cancelled) return;
-        if (!user) {
+        if (!session) {
+          setSession('out');
           const url = new URL('/login', window.location.origin);
           url.searchParams.set('redirect', pathname);
           router.replace(url.pathname + url.search);
           return;
         }
+        setSession('in');
 
-        try {
-          const result = await apiClient<Me>('/auth/me');
-          if (!cancelled) setMe(result);
-        } catch {
-          if (!cancelled) {
-            setProvisionError(
-              'Your team account is not provisioned yet. Ask an admin to add you, then sign in again.',
-            );
-          }
-        } finally {
-          if (!cancelled) setChecked(true);
-        }
+        // Resolves the team member and confirms the token server-side.
+        // Deliberately not awaited before rendering: the page's own requests
+        // now go out alongside this one instead of queueing behind it. Nothing
+        // is leaked by rendering early — every API call is authorised on the
+        // server, so an optimistic shell can only ever show empty state.
+        void resolveMe().then((result) => {
+          if (cancelled) return;
+          if (result.ok) setMe(result.me);
+          else setProvisionError(result.message);
+        });
       });
 
     return () => {
@@ -54,7 +98,9 @@ export default function AppLayout({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  if (!checked) {
+  // Only the local session read blocks, and only for a moment. A signed-out
+  // visitor waits here until the redirect lands rather than seeing app chrome.
+  if (session !== 'in') {
     return (
       <main
         className="flex min-h-screen flex-col items-center justify-center gap-4 px-4"
@@ -67,7 +113,7 @@ export default function AppLayout({
     );
   }
 
-  if (!me) {
+  if (provisionError) {
     return (
       <main className="flex min-h-screen items-center justify-center px-4">
         <div className="max-w-md rounded-xl border border-gold-bg bg-gold-bg/50 p-6 text-center">
@@ -78,11 +124,10 @@ export default function AppLayout({
     );
   }
 
-  const nav = navForRole(me.role);
-
   return (
     <MeProvider value={me}>
-      <AppShell nav={nav} me={{ fullName: me.fullName, role: me.role }}>
+      {/* nav is empty until `me` arrives; AppShell renders placeholders. */}
+      <AppShell nav={me ? navForRole(me.role) : []} me={me}>
         {children}
       </AppShell>
     </MeProvider>

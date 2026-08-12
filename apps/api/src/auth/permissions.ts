@@ -36,6 +36,7 @@ export const DATA_SCOPE: Record<UserRole, { leads: Scope; reports: Scope }> = {
   LEAD_MANAGER: { leads: 'all', reports: 'all' },
   AD_MANAGER: { leads: 'assigned', reports: 'own' },
   SOCIAL_HANDLER: { leads: 'assigned', reports: 'own' },
+  TELECALLER: { leads: 'assigned', reports: 'own' },
   CREATIVE: { leads: 'none', reports: 'none' },
   CLIENT: { leads: 'none', reports: 'none' },
 };
@@ -73,6 +74,12 @@ export const ROLE_PERMISSIONS: Record<UserRole, Set<Permission>> = {
     'followups:read', 'followups:write',
     'delivery.dm:read', 'delivery.dm:write',
     'calendar:read', 'calendar:write', 'calendar:status',
+    'reports:read',
+  ),
+  // Works a call list: reads and works its own leads, logs touches, nothing else.
+  TELECALLER: P(
+    'leads:read', 'leads:write',
+    'followups:read', 'followups:write',
     'reports:read',
   ),
   CREATIVE: P(

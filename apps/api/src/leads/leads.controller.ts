@@ -35,6 +35,7 @@ import { LeadsService } from './leads.service';
   UserRole.LEAD_MANAGER,
   UserRole.AD_MANAGER,
   UserRole.SOCIAL_HANDLER,
+  UserRole.TELECALLER,
 )
 @Controller('leads')
 export class LeadsController {

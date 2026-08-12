@@ -175,4 +175,14 @@ export class ListLeadsQuery {
   @IsOptional()
   @IsDateString()
   createdTo?: string;
+
+  @ApiPropertyOptional({ description: 'Last updated on/after (YYYY-MM-DD)' })
+  @IsOptional()
+  @IsDateString()
+  updatedFrom?: string;
+
+  @ApiPropertyOptional({ description: 'Last updated on/before (YYYY-MM-DD)' })
+  @IsOptional()
+  @IsDateString()
+  updatedTo?: string;
 }

@@ -1,4 +1,4 @@
-export type LeadTrack = 'TECH' | 'DIGITAL_MARKETING';
+export type LeadTrack = 'TECH' | 'DIGITAL_MARKETING' | 'BOTH';
 export type LeadStatus =
   | 'NEW'
   | 'CONTACTED'
@@ -20,6 +20,7 @@ export type TeamRole =
   | 'LEAD_MANAGER'
   | 'AD_MANAGER'
   | 'SOCIAL_HANDLER'
+  | 'TELECALLER'
   | 'CREATIVE'
   | 'CLIENT';
 
@@ -51,7 +52,7 @@ export interface Lead {
   createdAt: string;
   updatedAt: string;
   followups?: Followup[];
-  client?: { id: string } | null;
+  client?: { id: string; companyName: string } | null;
 }
 
 export interface Followup {
@@ -64,6 +65,55 @@ export interface Followup {
   nextActionDate?: string | null;
   createdAt: string;
 }
+
+export interface ActivityPerPerson {
+  userId: string;
+  fullName: string;
+  calls: number;
+  updates: number;
+  leadsTouched: number;
+}
+
+/** Counted server-side, so a capped feed never understates the day. */
+export interface ActivitySummary {
+  calls: number;
+  connected: number;
+  statusUpdates: number;
+  leadsTouched: number;
+  perPerson: ActivityPerPerson[];
+}
+
+/** GET /followups/activity */
+export interface ActivityReport {
+  items: ActivityItem[];
+  truncated: boolean;
+  summary: ActivitySummary;
+}
+
+/** One entry in the day-wise activity feed. */
+export interface ActivityItem {
+  id: string;
+  kind: 'FOLLOWUP' | 'STATUS';
+  at: string;
+  lead: { id: string; name: string };
+  by?: UserRef | null;
+  channel?: FollowupChannel;
+  note?: string | null;
+  outcome?: string | null;
+  nextActionDate?: string | null;
+  fromStatus?: LeadStatus | null;
+  toStatus?: LeadStatus;
+}
+
+/** Quick outcomes a telecaller picks from after a call. */
+export const CALL_OUTCOMES = [
+  'Connected',
+  'No answer',
+  'Busy — call back',
+  'Switched off',
+  'Wrong number',
+  'Not interested',
+] as const;
 
 export interface LeadStats {
   dueToday: number;
@@ -286,7 +336,22 @@ export const TECH_SERVICES: { key: string; label: string }[] = [
 
 /** Services offered for a track — drives the selectable chips on a lead. */
 export function servicesForTrack(track: LeadTrack): { key: string; label: string }[] {
-  return track === 'TECH' ? TECH_SERVICES : DM_SERVICES;
+  if (track === 'TECH') return TECH_SERVICES;
+  if (track === 'BOTH') return [...TECH_SERVICES, ...DM_SERVICES];
+  return DM_SERVICES;
+}
+
+export const TRACK_OPTIONS: { value: LeadTrack; label: string; short: string }[] = [
+  { value: 'TECH', label: 'Tech', short: 'Tech' },
+  { value: 'DIGITAL_MARKETING', label: 'Digital Marketing', short: 'Digital Mktg' },
+  { value: 'BOTH', label: 'Tech + Digital Marketing', short: 'Tech + DM' },
+];
+
+/** Short label for a lead/client track (table cells, chips). */
+export function trackLabel(track: LeadTrack, form: 'short' | 'long' = 'short'): string {
+  const opt = TRACK_OPTIONS.find((t) => t.value === track);
+  if (!opt) return track;
+  return form === 'short' ? opt.short : opt.label;
 }
 
 const SERVICE_LABELS: Record<string, string> = Object.fromEntries(

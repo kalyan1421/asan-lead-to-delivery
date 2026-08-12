@@ -18,6 +18,9 @@ import {
   SOURCE_OPTIONS,
   STATUS_COLOR,
   TEMP_COLOR,
+  TRACK_OPTIONS,
+  trackLabel,
+  type DealType,
   type FollowupChannel,
   type Lead,
   type LeadReminder,
@@ -54,6 +57,9 @@ export function LeadDetailPage() {
   const [convertOpen, setConvertOpen] = useState(false);
   const [lostOpen, setLostOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  // Kept apart from `error` — that one replaces the whole page, which would
+  // throw away the lead the user just failed to delete.
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -89,13 +95,18 @@ export function LeadDetailPage() {
 
   async function deleteLead() {
     if (!lead) return;
-    if (!window.confirm(`Delete "${lead.name}"? This can't be undone.`)) return;
+    // A converted lead takes its whole branch with it, so name what dies.
+    const warning = lead.client
+      ? `Delete "${lead.name}"?\n\nThis also deletes client "${lead.client.companyName}" and every deal, project, engagement and content-calendar entry under it. This can't be undone.`
+      : `Delete "${lead.name}"? This can't be undone.`;
+    if (!window.confirm(warning)) return;
     setDeleting(true);
+    setDeleteError(null);
     try {
       await apiClient(`/leads/${lead.id}`, { method: 'DELETE' });
       router.push('/leads');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to delete lead');
+      setDeleteError(e instanceof Error ? e.message : 'Failed to delete lead');
       setDeleting(false);
     }
   }
@@ -123,7 +134,7 @@ export function LeadDetailPage() {
               {lead.temperature}
             </span>
             <span className="text-xs text-ink-faint">
-              {lead.track === 'TECH' ? 'Tech' : 'Digital Marketing'}
+              {trackLabel(lead.track, 'long')}
             </span>
           </div>
         </div>
@@ -169,6 +180,11 @@ export function LeadDetailPage() {
           )}
         </div>
       </div>
+      {deleteError && (
+        <p className="mt-3 rounded-lg border border-brick/30 bg-brick-bg px-3 py-2 text-sm text-brick">
+          {deleteError}
+        </p>
+      )}
       {convertOpen && (
         <ConvertModal
           lead={lead}
@@ -218,9 +234,13 @@ function ConvertModal({
     address: '',
   });
   const [withDeal, setWithDeal] = useState(true);
-  const [dealType, setDealType] = useState<Lead['track']>(lead.track);
+  // A deal is always one track (DealType has no BOTH), so a both-tracks lead
+  // converts on Tech first and picks up its DM deal from the client page.
+  const [dealType, setDealType] = useState<DealType>(
+    lead.track === 'BOTH' ? 'TECH' : lead.track,
+  );
   const [packageKey, setPackageKey] = useState<string>(
-    lead.track === 'TECH' ? 'CUSTOM' : '',
+    lead.track === 'DIGITAL_MARKETING' ? '' : 'CUSTOM',
   );
   const [title, setTitle] = useState(`${lead.name} — engagement`);
   const [amount, setAmount] = useState(''); // monthly, pre-GST base
@@ -249,7 +269,7 @@ function ConvertModal({
     }
   }
 
-  function changeType(t: Lead['track']) {
+  function changeType(t: DealType) {
     setDealType(t);
     setServices({});
     setAmount('');
@@ -336,12 +356,18 @@ function ConvertModal({
               <select
                 className="input"
                 value={dealType}
-                onChange={(e) => changeType(e.target.value as Lead['track'])}
+                onChange={(e) => changeType(e.target.value as DealType)}
               >
                 <option value="TECH">Tech</option>
                 <option value="DIGITAL_MARKETING">Digital Marketing</option>
               </select>
             </label>
+            {lead.track === 'BOTH' && (
+              <p className="text-xs text-ink-faint">
+                This lead wants both tracks. Open one deal here — add the other from the
+                client page once it exists.
+              </p>
+            )}
 
             {dealType === 'DIGITAL_MARKETING' ? (
               <div>
@@ -746,12 +772,7 @@ function DetailsCard({ lead, onSaved }: { lead: Lead; onSaved: () => void }) {
               Track
             </span>
             <div className="grid grid-cols-2 gap-1.5">
-              {(
-                [
-                  ['DIGITAL_MARKETING', 'Digital Marketing'],
-                  ['TECH', 'Tech'],
-                ] as const
-              ).map(([value, label]) => {
+              {TRACK_OPTIONS.map(({ value, label }) => {
                 const active = form.track === value;
                 return (
                   <button
@@ -760,6 +781,8 @@ function DetailsCard({ lead, onSaved }: { lead: Lead; onSaved: () => void }) {
                     aria-pressed={active}
                     onClick={() => changeTrack(value)}
                     className={`rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors ${
+                      value === 'BOTH' ? 'col-span-2 ' : ''
+                    }${
                       active
                         ? 'border border-rust/40 bg-rust-light/40 text-rust-dark'
                         : 'border border-line bg-surface text-ink-soft hover:border-line-strong'

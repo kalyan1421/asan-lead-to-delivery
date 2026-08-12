@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { ymd } from '@/lib/dates';
 
 export interface DateRange {
   from?: string; // YYYY-MM-DD
@@ -19,12 +20,6 @@ const LABELS: Record<Preset, string> = {
   year: 'This year',
   custom: 'Custom range',
 };
-
-function ymd(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
-    d.getDate(),
-  ).padStart(2, '0')}`;
-}
 
 /** Presets are computed on interaction (never during SSR) to avoid hydration drift. */
 function rangeFor(p: Preset): DateRange {
@@ -64,10 +59,13 @@ export function DateRangeFilter({
   value,
   onChange,
   label = 'Created',
+  selectClassName,
 }: {
   value: DateRange;
   onChange: (r: DateRange) => void;
+  /** Prefix on every option ("Created: Today"). Pass '' when a column header already names it. */
   label?: string;
+  selectClassName?: string;
 }) {
   const [preset, setPreset] = useState<Preset>('all');
 
@@ -79,13 +77,15 @@ export function DateRangeFilter({
   return (
     <div className="flex flex-wrap items-center gap-2">
       <select
-        className="input !w-auto !py-1.5 text-xs"
+        aria-label={`Filter by ${label || 'date'}`}
+        className={selectClassName ?? 'input !w-auto !py-1.5 text-xs'}
         value={preset}
         onChange={(e) => select(e.target.value as Preset)}
       >
         {PRESETS.map((p) => (
           <option key={p} value={p}>
-            {label}: {LABELS[p]}
+            {label ? `${label}: ` : ''}
+            {LABELS[p]}
           </option>
         ))}
       </select>

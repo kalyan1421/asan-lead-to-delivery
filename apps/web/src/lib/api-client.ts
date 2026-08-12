@@ -6,6 +6,21 @@ import { createClient } from './supabase/client';
 // (no same-origin /api/* rewrite proxy). The API must allow this origin via CORS_ORIGINS.
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
 
+/**
+ * An error the API actually answered with. Carries the status so callers can
+ * tell "the server said no" from "the server never answered" — a distinction
+ * that matters while the free-tier API is cold-starting.
+ */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
 /** Browser fetch to the NestJS API, attaching the Supabase access token. */
 export async function apiClient<T>(path: string, init?: RequestInit): Promise<T> {
   const supabase = createClient();
@@ -13,16 +28,25 @@ export async function apiClient<T>(path: string, init?: RequestInit): Promise<T>
     data: { session },
   } = await supabase.auth.getSession();
 
-  const res = await fetch(`${API_BASE}/api${path}`, {
-    ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(session?.access_token
-        ? { Authorization: `Bearer ${session.access_token}` }
-        : {}),
-      ...(init?.headers ?? {}),
-    },
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}/api${path}`, {
+      ...init,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(session?.access_token
+          ? { Authorization: `Bearer ${session.access_token}` }
+          : {}),
+        ...(init?.headers ?? {}),
+      },
+    });
+  } catch {
+    // fetch only rejects when the request never got an answer. "Failed to
+    // fetch" is meaningless to a user; on the free tier this is nearly always
+    // the API still waking up. Stays a plain Error (no status) so callers can
+    // tell it apart from a real rejection.
+    throw new Error("Couldn't reach the server — it may still be starting up.");
+  }
 
   if (!res.ok) {
     let message = res.statusText;
@@ -32,7 +56,10 @@ export async function apiClient<T>(path: string, init?: RequestInit): Promise<T>
     } catch {
       /* ignore */
     }
-    throw new Error(Array.isArray(message) ? message.join(', ') : message);
+    throw new ApiError(
+      Array.isArray(message) ? message.join(', ') : message,
+      res.status,
+    );
   }
   if (res.status === 204) return undefined as T;
   // Nest sends an empty body (not the literal `null`) for handlers that

@@ -4,7 +4,7 @@ import { Followup, UserRole } from '@prisma/client';
 import { AuthUser } from '../auth/auth.types';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { Roles } from '../auth/roles.decorator';
-import { CreateFollowupDto } from './followups.dto';
+import { ActivityQuery, ActivityReport, CreateFollowupDto } from './followups.dto';
 import { FollowupsService } from './followups.service';
 
 @ApiTags('followups')
@@ -13,10 +13,22 @@ import { FollowupsService } from './followups.service';
   UserRole.LEAD_MANAGER,
   UserRole.AD_MANAGER,
   UserRole.SOCIAL_HANDLER,
+  UserRole.TELECALLER,
 )
 @Controller('followups')
 export class FollowupsController {
   constructor(private readonly followups: FollowupsService) {}
+
+  @Get('activity')
+  @ApiOperation({
+    summary: 'Day-wise activity feed — calls logged and status moves, per person',
+  })
+  activity(
+    @CurrentUser() user: AuthUser,
+    @Query() q: ActivityQuery,
+  ): Promise<ActivityReport> {
+    return this.followups.activity(user, q);
+  }
 
   @Get()
   @ApiOperation({ summary: 'Timeline for a lead' })

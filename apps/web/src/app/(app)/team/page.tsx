@@ -14,6 +14,7 @@ const ROLES: TeamRole[] = [
   'LEAD_MANAGER',
   'AD_MANAGER',
   'SOCIAL_HANDLER',
+  'TELECALLER',
   'CREATIVE',
   'CLIENT',
 ];

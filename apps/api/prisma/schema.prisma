@@ -20,11 +20,16 @@ enum UserRole {
   SOCIAL_HANDLER
   CREATIVE
   CLIENT // buyer-portal read-only access (Phase 4)
+  // Works a call list: own leads only, same lead surface as AD_MANAGER.
+  TELECALLER
 }
 
 enum LeadTrack {
   TECH
   DIGITAL_MARKETING
+  // Wants both service lines. Deals stay single-type (DealType), so a BOTH lead
+  // typically converts into one deal per track.
+  BOTH
 }
 
 enum LeadStatus {

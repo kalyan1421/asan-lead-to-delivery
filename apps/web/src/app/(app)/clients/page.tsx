@@ -7,7 +7,7 @@ import { apiClient } from '@/lib/api-client';
 import { Skeleton } from '@/components/skeleton';
 import { PageHeader } from '@/components/page-header';
 import { EmptyState } from '@/components/empty-state';
-import { inr, type Client, type LeadTrack } from '@/lib/types';
+import { inr, TRACK_OPTIONS, type Client, type LeadTrack } from '@/lib/types';
 import { DateRangeFilter, inDateRange, type DateRange } from '@/components/date-range-filter';
 
 function totalValue(client: Client): number {
@@ -34,7 +34,8 @@ export default function ClientsPage() {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return clients.filter((c) => {
-      if (track !== 'ALL' && c.lead?.track !== track) return false;
+      // A both-tracks lead belongs under either single-track filter.
+      if (track !== 'ALL' && c.lead?.track !== track && c.lead?.track !== 'BOTH') return false;
       if (!inDateRange(c.createdAt, created)) return false;
       if (q) {
         const hay = `${c.companyName} ${c.pocName ?? ''} ${c.industry ?? ''}`.toLowerCase();
@@ -68,8 +69,11 @@ export default function ClientsPage() {
           onChange={(e) => setTrack(e.target.value as LeadTrack | 'ALL')}
         >
           <option value="ALL">All tracks</option>
-          <option value="TECH">Tech</option>
-          <option value="DIGITAL_MARKETING">Digital Marketing</option>
+          {TRACK_OPTIONS.map((t) => (
+            <option key={t.value} value={t.value}>
+              {t.label}
+            </option>
+          ))}
         </select>
         <DateRangeFilter value={created} onChange={setCreated} />
         {filtersActive && (

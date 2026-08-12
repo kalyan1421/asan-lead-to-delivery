@@ -22,6 +22,7 @@ import { ReportsService } from './reports.service';
   UserRole.LEAD_MANAGER,
   UserRole.AD_MANAGER,
   UserRole.SOCIAL_HANDLER,
+  UserRole.TELECALLER,
 )
 @Controller('reports')
 export class ReportsController {
